@@ -11,13 +11,13 @@
 - **🛡️ Безопасная песочница** — белый список команд `shell`, запрет чтения секретов (`.env`, `token.json`, `client_secret.json`), запись файлов только в `out/`.
 - **⚡ Два бэкенда** — локальная `Ollama` (`qwen3`) или облачный `Groq`.
 
-## 🚀 Быстрый старт
-# Скачиваете uv
+# 🚀 Быстрый старт
+## Скачиваете uv
 ```bash
 curl -LsSf https://astral.sh/uv/install.sh | sh
 source $HOME/.local/bin/env
 ```
-# Сачиваете Kakapo
+## Сачиваете Kakapo
 ```bash
 git clone https://github.com/ahmedov362/Kakapo.git
 cd Kakapo
