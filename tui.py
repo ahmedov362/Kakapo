@@ -26,7 +26,12 @@ def show_banner():
     info = f"[bold]билд:[/bold] {BUILD}\n[bold]модели:[/bold] {MODEL}"
     commands = (
         "[bold]Available commands:[/bold]\n"
-        "  [bold cyan]/exit[/bold cyan] or [bold cyan]Ctrl + C[/bold cyan]  [dim]— stop or exit[/dim]"
+        "  [bold cyan]/help[/bold cyan]                 [dim]— показать справку[/dim]\n"
+        "  [bold cyan]/new[/bold cyan]                  [dim]— создать новый чат[/dim]\n"
+        "  [bold cyan]/chats[/bold cyan]                [dim]— список чатов[/dim]\n"
+        "  [bold cyan]/chat <n>[/bold cyan]             [dim]— переключиться на чат[/dim]\n"
+        "  [bold cyan]/del <n>[/bold cyan]              [dim]— удалить чат[/dim]\n"
+        "  [bold cyan]/exit[/bold cyan] or [bold cyan]Ctrl + C[/bold cyan]     [dim]— выход[/dim]"
     )
 
     content = Group(info, Rule(style="dim green"), commands)
