@@ -9,3 +9,12 @@ wheels/
 # Virtual environments
 .venv
 TOKEN.txt
+
+client_secret.json
+token.json
+
+client_secret.json
+token.json
+
+.kakapo_history
+out/
