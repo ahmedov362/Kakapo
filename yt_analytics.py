@@ -2,12 +2,10 @@
 """YouTube-отчёт: канал + топ видео + источники трафика за N дней.
 
 Требует:
-  - ~/yt-agent/client_secret.json  (OAuth-клиент, тип Desktop)
-  - ~/yt-agent/.venv/bin/python   (google-api-python-client, pandas, matplotlib)
-  - scope youtube.readonly добавлен — при первом запуске после обновления
-    откроется браузер для подтверждения (приложение в Test mode, 
-    предупреждение «unverified app» — это нормально для своего)
-  - включённый VPN до googleapis.com
+- client_secret.json в корне проекта (OAuth-клиент, тип Desktop)
+- зависимости из pyproject.toml (google-api-python-client, pandas, matplotlib)
+- scope youtube.readonly (при первом запуске откроется браузер для подтверждения)
+- включённый VPN до googleapis.com
 
 Аргумент: N — число дней (1-90, по умолчанию 28).
 """
