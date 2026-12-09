@@ -12,7 +12,12 @@
 - **⚡ Два бэкенда** — локальная `Ollama` (`qwen3`) или облачный `Groq`.
 
 ## 🚀 Быстрый старт
-
+# Скачиваете uv
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+source $HOME/.local/bin/env
+```
+# Сачиваете Kakapo
 ```bash
 git clone https://github.com/ahmedov362/Kakapo.git
 cd Kakapo
