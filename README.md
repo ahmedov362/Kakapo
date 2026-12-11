@@ -42,7 +42,7 @@ sudo apt install imagemagick
 ### 1. Установите менеджер пакетов `uv`
 
 ```bash
-curl -LsSf https://astral.sh | sh
+curl -LsSf https://astral.sh/uv/install.sh | sh
 source $HOME/.local/bin/env
 ```
 
