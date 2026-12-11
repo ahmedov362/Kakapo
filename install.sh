@@ -1,0 +1,131 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+PROJECT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/kakapo"
+CONFIG_FILE="$CONFIG_DIR/env"
+BIN_DIR="$HOME/.local/bin"
+LAUNCHER="$BIN_DIR/kakapo"
+OLLAMA_MODEL="qwen3:8b"
+
+as_root() {
+  if [[ "$EUID" -eq 0 ]]; then
+    "$@"
+  else
+    sudo "$@"
+  fi
+}
+
+install_imagemagick() {
+  echo "ImageMagick не найден. Устанавливаю..."
+
+  if command -v apt-get >/dev/null 2>&1; then
+    as_root apt-get update
+    as_root apt-get install -y imagemagick
+  elif command -v dnf >/dev/null 2>&1; then
+    as_root dnf install -y ImageMagick
+  elif command -v yum >/dev/null 2>&1; then
+    as_root yum install -y ImageMagick
+  elif command -v pacman >/dev/null 2>&1; then
+    as_root pacman -S --needed imagemagick
+  elif command -v zypper >/dev/null 2>&1; then
+    as_root zypper install -y ImageMagick
+  elif command -v apk >/dev/null 2>&1; then
+    as_root apk add --no-cache imagemagick
+  else
+    echo "Не найден поддерживаемый пакетный менеджер." >&2
+    echo "Установи ImageMagick вручную и повтори запуск." >&2
+    exit 1
+  fi
+}
+
+if ! command -v magick >/dev/null 2>&1 &&
+  ! command -v convert >/dev/null 2>&1; then
+  install_imagemagick
+fi
+
+if ! command -v uv >/dev/null 2>&1; then
+  command -v curl >/dev/null 2>&1 || {
+    echo "Для установки uv нужен curl." >&2
+    exit 1
+  }
+  curl -LsSf https://astral.sh/uv/install.sh | sh
+fi
+
+export PATH="$BIN_DIR:$PATH"
+UV_BIN="$(command -v uv)"
+
+echo "Выбор провайдера"
+echo "1. Ollama (локально, модель $OLLAMA_MODEL)"
+echo "2. Groq"
+
+while true; do
+  read -rp "Выбор: " CHOICE
+
+  case "$CHOICE" in
+  1)
+    KAKAPO_BACKEND=ollama
+    break
+    ;;
+  2)
+    KAKAPO_BACKEND=groq
+    break
+    ;;
+  *)
+    echo "Можно ввести только 1 или 2."
+    ;;
+  esac
+done
+
+if [[ "$KAKAPO_BACKEND" == "ollama" ]]; then
+  if ! command -v ollama >/dev/null 2>&1; then
+    command -v curl >/dev/null 2>&1 || {
+      echo "Для установки Ollama нужен curl." >&2
+      exit 1
+    }
+    curl -fsSL https://ollama.com/install.sh | sh
+  fi
+
+  command -v ollama >/dev/null 2>&1 || {
+    echo "Ollama не установилась." >&2
+    exit 1
+  }
+
+  command -v systemctl >/dev/null 2>&1 || {
+    echo "Автоматический запуск Ollama требует systemd." >&2
+    echo "Без systemd запусти 'ollama serve' вручную." >&2
+    exit 1
+  }
+
+  as_root systemctl enable --now ollama
+  ollama pull "$OLLAMA_MODEL"
+fi
+
+mkdir -p "$CONFIG_DIR" "$BIN_DIR"
+chmod 700 "$CONFIG_DIR"
+umask 077
+
+if [[ "$KAKAPO_BACKEND" == "ollama" ]]; then
+  printf 'export KAKAPO_BACKEND=%q\nexport KAKAPO_MODEL=%q\n' \
+    "$KAKAPO_BACKEND" "$OLLAMA_MODEL" >"$CONFIG_FILE"
+else
+  printf 'export KAKAPO_BACKEND=%q\n' \
+    "$KAKAPO_BACKEND" >"$CONFIG_FILE"
+fi
+
+chmod 600 "$CONFIG_FILE"
+
+cd "$PROJECT_DIR"
+"$UV_BIN" sync
+
+{
+  printf '%s\n' '#!/usr/bin/env bash' 'set -euo pipefail'
+  printf 'source %q\n' "$CONFIG_FILE"
+  printf 'cd %q\n' "$PROJECT_DIR"
+  printf 'exec %q run python main.py "$@"\n' "$UV_BIN"
+} >"$LAUNCHER"
+
+chmod 700 "$LAUNCHER"
+
+echo "Установка завершена. Запуск Kakapo..."
+"$LAUNCHER"
