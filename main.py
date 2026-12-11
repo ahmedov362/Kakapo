@@ -6,10 +6,12 @@ from prompt_toolkit.history import FileHistory
 from tui import show_banner
 import brain
 import tools
+import shlex
 from prompt_toolkit import PromptSession
 from prompt_toolkit.completion import Completer, Completion
 from prompt_toolkit.history import FileHistory
 from openai import APIError
+from prompt_toolkit.history import FileHistory, DummyHistory
 
 class SlashCompleter(Completer):
 
@@ -59,7 +61,6 @@ def load_chat(chat_id: str):
 
 chat_file, messages = load_chat("1")
 show_banner()
-
 session = PromptSession(
     history=FileHistory('.kakapo_history'),
     completer=SlashCompleter(commands),
@@ -67,9 +68,54 @@ session = PromptSession(
 )
 
 
+if os.environ.get("KAKAPO_BACKEND", "ollama").lower() == "groq":
+    key_session = PromptSession(history=DummyHistory())
+    api_key = os.environ.get("GROQ_API_KEY", "").strip()
+
+    if not api_key:
+        while True:
+            try:
+                api_key = key_session.prompt(
+                    "Введите API-ключ Groq: ",
+                    is_password=True,
+                ).strip()
+            except (EOFError, KeyboardInterrupt):
+                print("\nНастройка отменена.")
+                raise SystemExit(0)
+
+            if not api_key:
+                print("Ключ не может быть пустым.")
+                continue
+
+            if any(ord(char) < 32 or ord(char) == 127 for char in api_key):
+                print("Вставились управляющие символы. Скопируй только сам ключ.")
+                continue
+
+            break
+
+        config_dir = Path(
+            os.environ.get(
+                "XDG_CONFIG_HOME",
+                str(Path.home() / ".config"),
+            )
+        ) / "kakapo"
+        config_dir.mkdir(parents=True, exist_ok=True)
+        os.chmod(config_dir, 0o700)
+
+        config_file = config_dir / "env"
+        config_file.write_text(
+            f"export KAKAPO_BACKEND={shlex.quote('groq')}\n"
+            f"export GROQ_API_KEY={shlex.quote(api_key)}\n",
+            encoding="utf-8",
+        )
+        os.chmod(config_file, 0o600)
+        os.environ["GROQ_API_KEY"] = api_key
+
 while True:
     try:
-        q = session.prompt("Kakapo> ").strip()
+        q = session.prompt(
+            "Kakapo> ",
+            is_password=False).strip()
         if not q:
             continue
         elif q == "/exit":
@@ -153,7 +199,7 @@ while True:
     except APIError as e:
         print(f"Ошибка: {e}")
         err = str(e)[:500]
-        messages.append({"role": "user", "content": str(e)})
+        messages.append({"role": "user", "content": str(err)})
     except (EOFError, KeyboardInterrupt):
         print("\nВыход.")
         break
