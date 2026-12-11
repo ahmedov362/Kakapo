@@ -9,7 +9,7 @@ import tools
 from prompt_toolkit import PromptSession
 from prompt_toolkit.completion import Completer, Completion
 from prompt_toolkit.history import FileHistory
-
+from openai import APIError
 
 class SlashCompleter(Completer):
 
@@ -150,7 +150,10 @@ while True:
             reply = brain.ask(messages)
         else:
             print("Не уложился в 5 шагов")
-
+    except APIError as e:
+        print(f"Ошибка: {e}")
+        err = str(e)[:500]
+        messages.append({"role": "user", "content": str(e)})
     except (EOFError, KeyboardInterrupt):
         print("\nВыход.")
         break

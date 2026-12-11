@@ -4,7 +4,6 @@ import subprocess
 import io
 import sys
 from typing import Literal
-from pathlib import Path
 from PIL import Image
 from term_image.image import AutoImage
 from wand.image import Image as WandImage
@@ -100,7 +99,7 @@ def yt_analytics(days: int = 28):
 def write_file(path: str, content: str, mode: Literal["w", "a"] = "w") -> str:
     """Записывает или дозаписывает текст в файл.
 
-    РАЗРЕШЕНО писать ТОЛЬКО в ~/Projects/Kakapo/out/ и ~/yt-agent/out/.
+    РАЗРЕШЕНО писать ТОЛЬКО в /out/.
     Любой другой путь — отказ. Создает родительские папки при необходимости.
 
     Args:
@@ -127,9 +126,10 @@ def write_file(path: str, content: str, mode: Literal["w", "a"] = "w") -> str:
 
         # Если дозаписываем в непустой файл без переноса строки в конце — добавляем \n
         if mode == "a" and p.exists() and p.stat().st_size > 0:
-            if not p.read_text(encoding="utf-8").endswith("\n"):
-                content = "\n" + content
-
+            with p.open("rb") as f:
+                f.seek(-1, 2)
+                if f.read(1) != b"\n":
+                    content = "\n" + content
         with p.open(mode, encoding="utf-8") as f:
             f.write(content)
 
@@ -144,8 +144,8 @@ def shell(command: str) -> str:
     """Выполняет безопасную shell-команду и возвращает вывод.
 
     Разрешены только: ls, pwd, cat, head, date, echo, wc, grep, whoami.
-    Все прочие команды (rm, sudo, curl, python3 и т.д.) — отказ.
-    Вывод усекается до 2000 символов. Выполняется из папки ~/Projects/Kakapo.
+    Все прочие команды (rm, sudo, curl, python3 и т.д.) — требуют подтверждения [N/y].
+    Вывод усекается до 2000 символов. Выполняется из папки Kakapo/.
 
     Args:
         command: строка с командой, например "ls" или "cat demo.py"
