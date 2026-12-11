@@ -2,7 +2,7 @@
 """YouTube-отчёт: канал + топ видео + источники трафика за N дней.
 
 Требует:
-- client_secret.json в корне проекта (OAuth-клиент, тип Desktop)
+- client_secret.json в папке out/ проекта (OAuth-клиент, тип Desktop)
 - зависимости из pyproject.toml (google-api-python-client, pandas, matplotlib)
 - scope youtube.readonly (при первом запуске откроется браузер для подтверждения)
 - включённый VPN до googleapis.com
@@ -11,6 +11,7 @@
 """
 import json, os, sys
 from datetime import date, timedelta
+from pathlib import Path
 
 import matplotlib
 matplotlib.use("Agg")
@@ -21,9 +22,11 @@ from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
 
-HERE = os.path.expanduser("~/yt-agent")
-CLIENT = os.path.join(HERE, "client_secret.json")
-TOKEN = os.path.join(HERE, "token.json")
+BASE_DIR = Path(__file__).resolve().parent
+HERE = BASE_DIR / "out"
+HERE.mkdir(parents=True, exist_ok=True)
+CLIENT = HERE / "client_secret.json"
+TOKEN = HERE / "token.json"
 SCOPES = [
     "https://www.googleapis.com/auth/yt-analytics.readonly",
     "https://www.googleapis.com/auth/youtube.readonly",
@@ -36,16 +39,15 @@ end = date.today().isoformat()
 print(f"Период: {start} .. {end}")
 
 creds = None
-if os.path.exists(TOKEN):
-    creds = Credentials.from_authorized_user_file(TOKEN, SCOPES)
+if TOKEN.exists():
+    creds = Credentials.from_authorized_user_file(str(TOKEN), SCOPES)
 if creds and not creds.has_scopes(SCOPES):
     print("Токену не хватает прав (добавлен youtube.readonly) — откроется браузер.")
     creds = None
 if not creds or not creds.valid:
-    flow = InstalledAppFlow.from_client_secrets_file(CLIENT, SCOPES)
+    flow = InstalledAppFlow.from_client_secrets_file(str(CLIENT), SCOPES)
     creds = flow.run_local_server(port=0)
-    with open(TOKEN, "w") as fh:
-        fh.write(creds.to_json())
+    TOKEN.write_text(creds.to_json())
 
 yt = build("youtube", "v3", credentials=creds)
 analytics = build("youtubeAnalytics", "v2", credentials=creds)
@@ -87,8 +89,8 @@ if rows:
         total_views = d.get("statistics", {}).get("viewCount", "?")
         print(f"- {title[:70]}")
         print(f"    за период: {int(r['views'])} пр. | {int(r['estimatedMinutesWatched'])} мин | среднее {int(r['averageViewDuration'])}с | всего: {total_views} | https://youtu.be/{vid}")
-    dfv.to_csv(os.path.join(HERE, "top_videos.csv"), index=False)
-    print("Топ сохранён: ~/yt-agent/top_videos.csv")
+    dfv.to_csv(HERE / "top_videos.csv", index=False)
+    print(f"Топ сохранён: {HERE / 'top_videos.csv'}")
 else:
     print("Просмотров за период нет (или данные ещё не выгрузились, до 72ч).")
 
@@ -102,14 +104,14 @@ rows = resp.get("rows", [])
 cols = [c["name"] for c in resp.get("columnHeaders", [])]
 if rows:
     df = pd.DataFrame(rows, columns=cols)
-    df.to_csv(os.path.join(HERE, "traffic_sources.csv"), index=False)
+    df.to_csv(HERE / "traffic_sources.csv", index=False)
     print(df.to_string(index=False))
     label_translated = df["insightTrafficSourceType"].str.replace("_", " ")
     plt.figure(figsize=(9, 5))
     plt.barh(label_translated[::-1], df["views"][::-1])
     plt.xlabel("Views"); plt.title(f"Traffic sources {start}..{end}")
-    plt.tight_layout(); plt.savefig(os.path.join(HERE, "traffic_sources.png"))
-    print("График: ~/yt-agent/traffic_sources.png")
+    plt.tight_layout(); plt.savefig(HERE / "traffic_sources.png")
+    print(f"График: {HERE / 'traffic_sources.png'}")
 else:
     print("Нет данных по источникам за период.")
 
