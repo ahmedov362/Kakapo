@@ -1,4 +1,4 @@
-# 🦜 Kakapo — автономный ИИ-агент для консоли
+# 🦜 ИИ-агент для консоли
 
 <p align="center">
   <img src="docs/kakapo-banner.jpg" alt="Логотип Kakapo">
