@@ -1,7 +1,7 @@
 # 🦜 Kakapo — автономный ИИ-агент для консоли
 
 <p align="center">
-  <img src="docs/kakapo_logo.jpg" alt="Логотип Kakapo" width="180">
+  <img src="docs/kakapo-banner.png" alt="Логотип Kakapo" width="180">
 </p>
 
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
