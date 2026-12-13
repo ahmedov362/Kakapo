@@ -1,47 +1,43 @@
-# 🦜 ИИ-агент для консоли
+[English](README.md) · [Русский](README.ru.md)
 
-<p align="center">
-  <img src="docs/kakapo-banner.jpg" alt="Логотип Kakapo">
-</p>
+# Kakapo — AI Agent for the Linux Terminal
+
+![Kakapo banner](docs/kakapo-banner.jpg)
 
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
-[![Python](https://img.shields.io/badge/Python-3.14-blue.svg)](https://www.python.org/)
-[![OS](https://img.shields.io/badge/OS-Linux-lightgrey.svg)](https://www.kernel.org/)
+[![Python 3.14+](https://img.shields.io/badge/Python-3.14%2B-blue.svg)](https://www.python.org/)
+[![Linux](https://img.shields.io/badge/OS-Linux-lightgrey.svg)](https://www.kernel.org/)
 
-Консольный ИИ-агент на Python. Он помогает работать с файлами в `out/`, запускать инструменты и команды с подтверждением, получать аналитику YouTube и показывать графики в терминале.
+A Python CLI AI agent for working with project files, running approved tools, querying YouTube Analytics, and displaying charts and images in a supported terminal. Choose local **Ollama** or the cloud **Groq API**.
 
-Доступны два провайдера: локальная **Ollama** и облачный API **Groq**.
+## Screenshots
 
-## Скриншоты
+### Terminal interface
 
-### Интерфейс Kakapo
+![Kakapo terminal interface](docs/kakapo-cli.png)
 
-![Интерфейс Kakapo](docs/kakapo-cli.png)
+### YouTube Analytics example
 
-### Пример YouTube Analytics
+![YouTube Analytics report in Kakapo](docs/youtube-analytics.png)
 
-![Отчёт YouTube Analytics](docs/youtube-analytics.png)
+## Features
 
-## Возможности
+- **Ollama or Groq:** use a local Ollama model or the Groq cloud API.
+- **Terminal chat:** saved chats and slash commands: `/help`, `/new`, `/chats`, `/chat <n>`, and `/del <n>`.
+- **Agent tools:** read files, write files only inside `out/`, run shell commands, and request YouTube Analytics. Commands outside the safe allowlist require confirmation; some dangerous commands are blocked.
+- **YouTube Analytics:** retrieve channel statistics, top videos, and traffic sources through YouTube Data API v3 and YouTube Analytics API v2. Generate CSV reports and a traffic-source chart.
+- **Terminal images:** display PNG, JPG, SVG, WEBP, and other supported formats in compatible terminals such as Kitty or WezTerm.
 
-- 🖼️ Вывод изображений PNG, JPG, SVG, WEBP и других форматов в поддерживаемом терминале.
-- 📊 Аналитика YouTube: данные канала, топ видео и источники трафика через YouTube Data API v3 и YouTube Analytics API v2.
-- 💬 Несколько сохранённых чатов: `/new`, `/chats`, `/chat <n>`, `/del <n>`.
-- 🛠️ Инструменты агента: чтение файлов, запись только в `out/`, аналитика и выполнение разрешённых команд.
-- 🤖 Локальный провайдер Ollama или облачный Groq.
+## Requirements
 
-## Требования
+- Linux and an internet connection for setup and model/API access.
+- Python 3.14 or newer; the installer uses `uv` to sync the project environment.
+- ImageMagick for image handling. The installer checks for it and attempts to install it with the system package manager if missing.
+- `systemd` when installing and starting Ollama through the installer.
+- A terminal that supports inline images to display images in the terminal.
+- YouTube Analytics requires Google OAuth setup. Depending on your network, access to Google APIs may require a VPN.
 
-- Linux.
-- Интернет для установки зависимостей и загрузки выбранной модели.
-- Python 3.14; установщик использует `uv` для управления Python и зависимостями.
-- ImageMagick для работы `wand` и конвертации изображений.
-- Для вывода картинок нужен совместимый терминал, например Kitty или WezTerm.
-- Для автоматического запуска службы Ollama установщику нужен `systemd`.
-
-## Установка и запуск
-
-Клонируй репозиторий и запусти установщик из его корня:
+## Install and run
 
 ```bash
 git clone https://github.com/ahmedov362/Kakapo.git
@@ -49,99 +45,88 @@ cd Kakapo
 bash install.sh
 ```
 
-Установщик проверит или установит ImageMagick и `uv`, предложит выбрать провайдера, установит зависимости и создаст команду запуска `~/.local/bin/kakapo`.
+The installer checks or installs ImageMagick and `uv`, asks you to choose Ollama or Groq, syncs dependencies, creates `~/.local/bin/kakapo`, and starts Kakapo.
 
 ### Ollama
 
-При выборе Ollama установщик установит Ollama, запустит её службу и загрузит модель `qwen3:8b`. Для этого нужны `systemd`, интернет и свободное место для модели.
+The installer installs Ollama, enables its `systemd` service, and downloads `qwen3:8b`. This requires `systemd`, an internet connection, and enough disk space for the model.
 
 ### Groq
 
-При выборе Groq Kakapo запрашивает API-ключ при первом запуске скрытым вводом. Ключ хранится в пользовательском конфиге `~/.config/kakapo/env` с ограниченными правами доступа. Не отправляй ключ в чат и не добавляй его в Git.
+On the first launch, Kakapo prompts for a Groq API key using hidden input. It stores the key in `${XDG_CONFIG_HOME:-~/.config}/kakapo/env` with restrictive file permissions. Never share the key or commit it to Git.
 
-После установки запускай программу так:
+After setup, launch with:
 
 ```bash
 ~/.local/bin/kakapo
 ```
 
-Если `~/.local/bin` добавлен в `PATH`, можно запускать короткой командой `kakapo`.
+If `~/.local/bin` is in your `PATH`, you can run `kakapo` directly.
 
-## Провайдеры и модели
+## Providers and current model defaults
 
-| Настройка | Назначение | Значение по умолчанию |
-|---|---|---|
-| `KAKAPO_BACKEND` | Провайдер: `ollama` или `groq` | `ollama` |
-| `GROQ_API_KEY` | Ключ для облачного Groq; нужен только для этого провайдера | отсутствует |
-| `KAKAPO_MODEL` | Необязательное переопределение модели | Ollama: `qwen3-32k`; Groq: `qwen/qwen3.8-27b` |
+| Provider | Model used by the installer/default configuration |
+| --- | --- |
+| Ollama | `qwen3:8b` (downloaded by the installer) |
+| Groq | `qwen/qwen3.8-27b` |
 
-При установке через `install.sh` для Ollama задаётся и скачивается `qwen3:8b`. Интерактивного выбора модели пока нет; его можно добавить в будущей версии. Для Ollama указанная вручную модель должна быть установлена на компьютере, для Groq — доступна в API и поддерживать используемые инструменты.
+There is no interactive model picker in the current release. `KAKAPO_BACKEND` selects `ollama` or `groq`; `KAKAPO_MODEL` can override the model, and `GROQ_API_KEY` supplies the Groq key when set in the environment.
 
-## Команды чата
+## Chat commands
 
-| Команда | Действие |
-|---|---|
-| `/help` | Показать справку |
-| `/new` | Создать новый чат |
-| `/chats` | Показать список чатов |
-| `/chat <n>` | Переключиться на чат № `n` |
-| `/del <n>` | Удалить чат № `n` |
-| `/exit` или `Ctrl+C` | Выйти из программы |
+| Command | Action |
+| --- | --- |
+| `/help` | Show help |
+| `/new` | Create a chat |
+| `/chats` | List saved chats |
+| `/chat <n>` | Switch to chat number `n` |
+| `/del <n>` | Delete chat number `n` |
+| `/exit` or `Ctrl+C` | Exit |
 
-История чатов хранится в `out/.chats/`. История введённых строк терминала хранится отдельно в `.kakapo_history`.
+Chat files are stored in `out/.chats/`. Prompt-toolkit input history is stored in `.kakapo_history` in the current working directory.
 
-## YouTube Analytics
+## YouTube Analytics setup
 
-Для аналитики нужны YouTube Data API v3 и YouTube Analytics API v2. Доступность Google API может зависеть от сети; в некоторых регионах потребуется VPN.
+Kakapo uses the YouTube Data API v3 and YouTube Analytics API v2.
 
-### Настройка OAuth
+1. Create a project in the [Google Cloud Console](https://console.cloud.google.com/).
+2. Enable **YouTube Data API v3** and **YouTube Analytics API**.
+3. Create an OAuth 2.0 Client ID for a **Desktop app** and download `client_secret.json`.
+4. Put it at `out/client_secret.json` in the project directory.
+5. On the first report request, authorize Kakapo in the browser. The OAuth token is saved as `out/token.json`.
 
-1. Создай проект в [Google Cloud Console](https://console.cloud.google.com/).
-2. Включи **YouTube Data API v3** и **YouTube Analytics API**.
-3. Создай OAuth 2.0 Client ID типа **Desktop app** и скачай `client_secret.json`.
-4. Помести файл в `out/client_secret.json`.
-5. При первом запросе подтверди доступ Google в браузере. Токен сохраняется в `out/token.json`.
+Do not publish or commit `client_secret.json` or `token.json`.
 
-Не публикуй и не добавляй в Git `client_secret.json` или `token.json`.
-
-Запроси отчёт у Kakapo или запусти скрипт из корня проекта вручную:
+Run a report from the project directory:
 
 ```bash
 uv run python yt_analytics.py 28
 ```
 
-Число задаёт период от 1 до 90 дней; по умолчанию используется 28 дней. При наличии данных файлы сохраняются в `out/`:
+The period is 1–90 days (28 by default). When data is available, reports are written to `out/`:
 
-- `top_videos.csv` — топ видео за период;
-- `traffic_sources.csv` — источники трафика;
-- `traffic_sources.png` — график источников трафика.
+- `top_videos.csv` — top videos for the selected period;
+- `traffic_sources.csv` — traffic-source data;
+- `traffic_sources.png` — chart of traffic sources.
 
-## Безопасность и хранение данных
+## Safety and local data
 
-- `write_file` разрешает запись только в `out/`.
-- `read_file` блокирует файлы с именами, содержащими `secret`, `token`, `password`, `.env` или `.gitignore`.
-- Для `shell` без подтверждения разрешён ограниченный набор команд; другие команды запрашивают подтверждение. Перенаправления и пайпы не поддерживаются.
-- Истории чатов, отчёты YouTube и OAuth-файлы хранятся локально. Проверь `.gitignore` перед коммитом и никогда не добавляй секреты или API-ключи в репозиторий.
+- The `write_file` tool only writes inside `out/`.
+- The `read_file` tool blocks filenames containing terms such as `secret`, `token`, `password`, `.env`, or `.gitignore`.
+- Only a small set of shell commands runs without confirmation. Other commands require confirmation; dangerous commands are blocked. Shell pipelines and redirection are not supported.
+- Chat data, reports, and OAuth files are stored locally. Review `.gitignore` and never commit credentials or API keys.
 
-## Решение проблем
+## Troubleshooting
 
-| Проблема | Что проверить |
-|---|---|
-| `kakapo: command not found` | Запусти `~/.local/bin/kakapo` или добавь `~/.local/bin` в `PATH`. |
-| Ollama не отвечает | Проверь, что служба запущена и модель `qwen3:8b` загружена. |
-| Groq отвечает `401` | Проверь, что введён действующий ключ без пробелов и посторонних символов. Не публикуй его. |
-| OAuth-файл не найден | Проверь наличие `out/client_secret.json`. |
-| YouTube API не отвечает | Проверь включённые API, OAuth-настройки, разрешённый аккаунт и доступ к `googleapis.com`. |
-| Изображения не отображаются | Проверь ImageMagick и поддержку изображений терминалом. |
-| `uv` не найден | Запусти установщик снова или проверь, что `~/.local/bin` находится в `PATH`. |
+| Issue | Check |
+| --- | --- |
+| `kakapo: command not found` | Run `~/.local/bin/kakapo` or add `~/.local/bin` to `PATH`. |
+| Ollama does not respond | Check that its service is running and `qwen3:8b` is downloaded. |
+| Groq returns `401` | Check that the key is valid and has no extra characters. Do not post it publicly. |
+| OAuth file is missing | Check for `out/client_secret.json`. |
+| YouTube API is unavailable | Check that both APIs are enabled, OAuth is configured, and Google APIs are reachable from your network. |
+| Images do not appear | Check ImageMagick and terminal image support. |
 
-## План развития
+## License
 
-- Выбор модели при установке.
-- Сравнение YouTube Analytics по месяцам.
-- Поддержка дополнительных ИИ-провайдеров.
-- Возможная адаптация для Windows и macOS.
-
-## Лицензия
-
-Kakapo распространяется под лицензией [GNU Affero General Public License v3.0](LICENSE). Программа предоставляется «как есть» (AS IS), без гарантий.
+Kakapo is licensed under the [GNU Affero General Public License v3.0](LICENSE). The software is provided “as is”, without warranty.
