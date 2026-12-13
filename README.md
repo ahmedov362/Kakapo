@@ -1,3 +1,5 @@
+
+https://github.com/user-attachments/assets/e026e3bc-3f37-40ae-9d30-db7f3f38234c
 [English](README.md) · [Русский](README.ru.md)
 
 # Kakapo — AI Agent for the Linux Terminal
@@ -21,7 +23,10 @@ A Python CLI AI agent for working with project files, running approved tools, qu
 ![YouTube Analytics report in Kakapo](docs/youtube-analytics.png)
 
 ## Demo
-[▶ Watch the Kakapo YouTube Analytics demo](docs/kakapo-youtube-analytics.mp4)
+
+https://github.com/user-attachments/assets/67167172-ce65-4b2a-8f9a-3b398cc82913
+
+
 ## Features
 
 - **Ollama or Groq:** use a local Ollama model or the Groq cloud API.
