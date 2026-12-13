@@ -20,6 +20,10 @@
 
 ![Отчёт YouTube Analytics в Kakapo](docs/youtube-analytics.png)
 
+## Демо
+
+https://github.com/user-attachments/assets/67167172-ce65-4b2a-8f9a-3b398cc82913
+
 ## Возможности
 
 - **Ollama или Groq:** локальная модель Ollama либо облачный API Groq.
