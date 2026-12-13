@@ -1,5 +1,3 @@
-
-https://github.com/user-attachments/assets/e026e3bc-3f37-40ae-9d30-db7f3f38234c
 [English](README.md) · [Русский](README.ru.md)
 
 # Kakapo — AI Agent for the Linux Terminal
