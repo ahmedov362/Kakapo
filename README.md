@@ -22,7 +22,7 @@ A Python CLI AI agent for working with project files, running approved tools, qu
 
 ## Demo
 
-![YouTube Analytics report in Kakapo](docs/kakapo-youtube-analytics.mp4)
+![YouTube Analytics report in Kakapo](https://github.com/ahmedov362/Kakapo/blob/main/docs/kakapo-youtube-analytics.mp4)
 
 ## Features
 
