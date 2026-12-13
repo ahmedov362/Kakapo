@@ -21,9 +21,7 @@ A Python CLI AI agent for working with project files, running approved tools, qu
 ![YouTube Analytics report in Kakapo](docs/youtube-analytics.png)
 
 ## Demo
-
-![YouTube Analytics report in Kakapo](https://github.com/ahmedov362/Kakapo/blob/main/docs/kakapo-youtube-analytics.mp4)
-
+[▶ Watch the Kakapo YouTube Analytics demo](docs/kakapo-youtube-analytics.mp4)
 ## Features
 
 - **Ollama or Groq:** use a local Ollama model or the Groq cloud API.
