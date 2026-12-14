@@ -2,7 +2,6 @@ from pathlib import Path
 import shlex
 import subprocess
 import io
-import sys
 from typing import Literal
 from PIL import Image
 from term_image.image import AutoImage
@@ -47,33 +46,47 @@ def show_any_image(path: str | Path, width: int = 80) -> str:
     except Exception as e:
         return f"Ошибка при открытии изображения: {e}"
 
-
 def read_file(path):
-    """Читает текстовый файл и возвращает его содержимое
-    запрещено читать client_secret.json / token.json / 
-    .env без разрешения пользователя
+    """Читает текстовый файл (до 3000 символов).
+
+    Внешние пути требуют подтверждения; имена с `secret`, `token`, `password`,
+    `.env` или `.gitignore` запрещены.
 
     Args:
-        path: путь к файлу (с ~ или абсолютный)
+        path: путь к файлу.
 
     Returns:
-        содержимое файла или текст ошибки
+        Содержимое, отказ или ошибка.
     """
     try:
-        path = Path(path).expanduser()
-        keywords = ("secret", "token", "password",".env",".gitignore")
-        name = path.name.lower()
-        if any(w in name for w in keywords):
+        full_path = Path(path).expanduser().resolve()
+        base_dir = BASE_DIR.resolve()
+
+        keywords = ("secret", "token", "password", ".env", ".gitignore")
+        if any(word in full_path.name.lower() for word in keywords):
             return "Отказано в доступе"
-        else:
-            content= path.read_text(encoding="utf-8")
+
+        if not full_path.is_relative_to(base_dir):
+            try:
+                answer = input(
+                    f"Путь вне каталога проекта ({full_path}). "
+                    "Разрешить чтение? [N/y] "
+                ).strip().lower()
+            except (EOFError, KeyboardInterrupt):
+                return "Отказано в доступе"
+
+            if answer != "y":
+                return "Пользователь отказал в чтении"
+
+        content = full_path.read_text(encoding="utf-8")
         if len(content) > 3000:
             content = content[:3000] + f"\n...(обрезано, всего {len(content)} символов)"
-
         return content
-    except (FileNotFoundError, PermissionError, UnicodeDecodeError) as e:
-        return str(e)    
 
+    except (FileNotFoundError, PermissionError, UnicodeDecodeError) as e:
+        return str(e)
+    except (OSError, RuntimeError) as e:
+        return f"Ошибка пути: {e}"
 
 def yt_analytics(days: int = 28):
     """
@@ -122,6 +135,11 @@ def write_file(path: str, content: str, mode: Literal["w", "a"] = "w") -> str:
         return "Это не твои папки, доступ запрещен!"
 
     try:
+        keywords = ("secret", "token", "password",".env",".gitignore")
+        name = p.name.lower()
+        if any(w in name for w in keywords):
+            return "Отказано в доступе"
+
         p.parent.mkdir(parents=True, exist_ok=True)
 
         # Если дозаписываем в непустой файл без переноса строки в конце — добавляем \n
@@ -132,7 +150,6 @@ def write_file(path: str, content: str, mode: Literal["w", "a"] = "w") -> str:
                     content = "\n" + content
         with p.open(mode, encoding="utf-8") as f:
             f.write(content)
-
         action = "дописано" if mode == "a" else "записано"
         return f"OK: {action} {len(content)} символов в {p}"
     except OSError as e:
@@ -143,8 +160,8 @@ def write_file(path: str, content: str, mode: Literal["w", "a"] = "w") -> str:
 def shell(command: str) -> str:
     """Выполняет безопасную shell-команду и возвращает вывод.
 
-    Разрешены только: ls, pwd, cat, head, date, echo, wc, grep, whoami.
-    Все прочие команды (rm, sudo, curl, python3 и т.д.) — требуют подтверждения [N/y].
+    Разрешены только: ls, pwd, head, date, echo whoami.
+    Все прочие команды (rm, curl, python3 и т.д.) — требуют подтверждения [N/y].
     Вывод усекается до 2000 символов. Выполняется из папки Kakapo/.
 
     Args:
@@ -163,7 +180,6 @@ def shell(command: str) -> str:
     "parted",
     "wipefs",
     "shutdown",
-    "reboot",
     "poweroff",
     "halt",
     "chmod",
@@ -186,8 +202,7 @@ def shell(command: str) -> str:
 
     
     try:
-        cwd=BASE_DIR
-        allowed_commands = ["ls","pwd","cat","head","date","echo","wc","grep","whoami"]
+        allowed_commands = ["ls","pwd","date","echo","whoami"]
         cmd = shlex.split(command)
         for i, arg in enumerate(cmd):
             if arg.startswith("~"):
