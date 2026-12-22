@@ -9,19 +9,28 @@ import json
 import os
 import time
 from types import SimpleNamespace
-from openai import BadRequestError
 from rich.console import Console
 from rich.live import Live
 from rich.markdown import Markdown
 from openai import OpenAI, BadRequestError, RateLimitError, APITimeoutError
 import tools
-from openai import OpenAI
 
 console = Console()
 
 BACKEND = os.environ.get("KAKAPO_BACKEND", "ollama").lower()
-DEFAULT_MODEL = {"ollama": "qwen3-32k", "groq": "qwen/qwen3.8-27b"}
-MODEL = os.environ.get("KAKAPO_MODEL", DEFAULT_MODEL.get(BACKEND, "qwen3-32k"))
+# Любой OpenAI-совместимый сервер можно настроить через KAKAPO_BASE_URL,
+# KAKAPO_MODEL и KAKAPO_API_KEY. Удобные короткие пресеты — ниже.
+COMPAT_PRESETS = {
+    "lmstudio": ("http://localhost:1234/v1", "local-model"),
+    "ollama-openai": ("http://localhost:11434/v1", "qwen3:8b"),
+    "openrouter": ("https://openrouter.ai/api/v1", "openai/gpt-4o-mini"),
+    "groq": ("https://api.groq.com/openai/v1", "qwen/qwen3.8-27b"),
+}
+PRESET_URL, PRESET_MODEL = COMPAT_PRESETS.get(BACKEND, ("", ""))
+BASE_URL = os.environ.get("KAKAPO_BASE_URL", PRESET_URL)
+DEFAULT_MODEL = {"ollama": "qwen3:8b", **{k: v[1] for k, v in COMPAT_PRESETS.items()}}
+MODEL = os.environ.get("KAKAPO_MODEL", DEFAULT_MODEL.get(BACKEND, PRESET_MODEL or ""))
+COMPAT_BACKENDS = {"openai", "openai-compatible", *COMPAT_PRESETS}
 
 
 def _fn(name, description, properties, required):
@@ -146,20 +155,19 @@ def _ask_ollama(messages):
     ]
     return SimpleNamespace(
         message=SimpleNamespace(content=m.content, tool_calls=tcs or None),
+        assistant_message=m.model_dump(exclude_none=True),
         finish_reason="tool_calls" if tcs else "stop",
     )
 
 
-def _ask_groq(messages):
-    key = os.environ.get("GROQ_API_KEY")
-    if not key:
+def _ask_openai_compatible(messages):
+    if not BASE_URL:
         raise RuntimeError(
-            "GROQ_API_KEY не найден в env. Запусти: "
-            "GROQ_API_KEY=$(tr -d '[:space:]' < ~/TOKEN.txt) uv run python main.py"
+            "Для KAKAPO_BACKEND=openai укажи KAKAPO_BASE_URL, "
+            "KAKAPO_MODEL и при необходимости KAKAPO_API_KEY."
         )
-
-
-    client = OpenAI(base_url="https://api.groq.com/openai/v1", api_key=key)
+    key = os.environ.get("KAKAPO_API_KEY") or os.environ.get("GROQ_API_KEY") or "lm-studio"
+    client = OpenAI(base_url=BASE_URL, api_key=key, timeout=120.0, max_retries=0)
     kwargs = {
         "model": MODEL,
         "messages": messages,
@@ -173,25 +181,24 @@ def _ask_groq(messages):
 
     t0 = time.perf_counter()
 
-    kwargs["max_tokens"] = 999  # чтобы не вылетать за лимит 1000 OTPM на Groq
-    if len(messages) > 9:
-        messages = [messages[0]] + messages[-8:]
+
+    kwargs["max_tokens"] = 999 if BACKEND == "groq" else 4096
     for attempt in range(3):
         try:
             stream = client.chat.completions.create(**kwargs)
             break
         except BadRequestError as e:
             if "tool call validation failed" in str(e) and attempt == 0:
-                messages.append({
+                kwargs["messages"] = [*messages, {
                     "role": "user",
                     "content": "Ошибка вызова инструмента: используй ТОЛЬКО точные имена из списка tools."
-                })
+                }]
                 continue
             raise
-        
+
         except (RateLimitError, APITimeoutError):
             if attempt < 2:
-                print("\n[таймаут/лимит Groq, жду 5 сек...]")
+                print("\n[таймаут/лимит, жду 5 сек...]")
                 time.sleep(5)
                 continue
             raise
@@ -246,7 +253,6 @@ def _ask_groq(messages):
             }
             for tc in tcs
         ]
-    messages.append(assistant_msg)
 
     prompt_tokens = getattr(usage, "prompt_tokens", None)
     completion_tokens = getattr(usage, "completion_tokens", None)
@@ -263,12 +269,16 @@ def _ask_groq(messages):
 
     return SimpleNamespace(
         message=SimpleNamespace(content=content_str, tool_calls=tcs or None),
+        assistant_message=assistant_msg,
         finish_reason=finish_reason or ("tool_calls" if tcs else "stop"),
     )
 
 
 def ask(messages):
-    if BACKEND == "groq":
-        return _ask_groq(messages)
-    return _ask_ollama(messages)
-
+    if BACKEND in COMPAT_BACKENDS:
+        return _ask_openai_compatible(messages)
+    if BACKEND == "groq":  # legacy alias, also supported as a compatible preset
+        return _ask_openai_compatible(messages)
+    if BACKEND == "ollama":
+        return _ask_ollama(messages)
+    raise RuntimeError(f"Неизвестный KAKAPO_BACKEND: {BACKEND}")

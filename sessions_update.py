@@ -30,7 +30,7 @@ def _load_json(path: Path, default):
         return default
 
 
-def _atomic_write_json(path: Path, data) -> None:
+def atomic_write_json(path: Path, data) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp_path = tempfile.mkstemp(
         prefix=path.name + ".",
@@ -70,7 +70,7 @@ def touch(query: str, files: list[str] | None = None) -> None:
             cur["last_result_files"] = files
         cur["updated_at"] = now
 
-    _atomic_write_json(CURRENT, cur)
+    atomic_write_json(CURRENT, cur)
 
 
 def end() -> None:
@@ -80,7 +80,7 @@ def end() -> None:
     cur["ended_at"] = _now_iso()
     history = _load_json(HISTORY, [])
     history.append(cur)
-    _atomic_write_json(HISTORY, history)
+    atomic_write_json(HISTORY, history)
     if CURRENT.exists():
         CURRENT.unlink()
 

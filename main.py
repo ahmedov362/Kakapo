@@ -1,15 +1,13 @@
 import json
 import os
 from pathlib import Path
-from prompt_toolkit import PromptSession
-from prompt_toolkit.history import FileHistory
 from tui import show_banner
-import brain
 import tools
+import sessions_update
 import shlex
+import getpass
 from prompt_toolkit import PromptSession
 from prompt_toolkit.completion import Completer, Completion
-from prompt_toolkit.history import FileHistory
 from openai import APIError
 from prompt_toolkit.history import FileHistory, DummyHistory
 
@@ -27,6 +25,76 @@ class SlashCompleter(Completer):
               text=cmd, start_position=-len(text), display_meta=desc
           )
 
+
+# Первичная настройка провайдера: выбирается один раз и сохраняется локально.
+CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config"))) / "kakapo"
+CONFIG_FILE = CONFIG_DIR / "env"
+# Load saved settings for direct `python main.py` / `uv run` launches too;
+# the installed launcher also sources this file, but direct runs do not.
+_ALLOWED_CONFIG_KEYS = {
+    "KAKAPO_BACKEND", "KAKAPO_MODEL", "KAKAPO_BASE_URL",
+    "KAKAPO_API_KEY", "GROQ_API_KEY", "KAKAPO_SETUP_REQUIRED",
+}
+if CONFIG_FILE.is_file():
+    try:
+        for line in CONFIG_FILE.read_text(encoding="utf-8").splitlines():
+            parts = shlex.split(line)
+            if len(parts) == 2 and parts[0] == "export" and "=" in parts[1]:
+                key, value = parts[1].split("=", 1)
+                if key in _ALLOWED_CONFIG_KEYS:
+                    os.environ.setdefault(key, value)
+    except (OSError, ValueError):
+        print(f"Предупреждение: не удалось прочитать настройки {CONFIG_FILE}")
+
+if os.environ.get("KAKAPO_SETUP_REQUIRED") == "1" or not os.environ.get("KAKAPO_BACKEND"):
+    choices = [
+        ("1", "Ollama (нативный локальный API)", "ollama", "qwen3:8b", ""),
+        ("2", "LM Studio", "lmstudio", "", "http://localhost:1234/v1"),
+        ("3", "Ollama (OpenAI API)", "ollama-openai", "qwen3:8b", "http://localhost:11434/v1"),
+        ("4", "Groq", "groq", "qwen/qwen3.8-27b", "https://api.groq.com/openai/v1"),
+        ("5", "OpenRouter", "openrouter", "", "https://openrouter.ai/api/v1"),
+        ("6", "Другой OpenAI-совместимый API", "openai", "", ""),
+    ]
+    print("\nПервичная настройка Kakapo — выбери провайдера:")
+    for num, label, *_ in choices:
+        print(f"  {num}. {label}")
+    choice_num = input("Номер [1-6]: ").strip()
+    selected = next((item for item in choices if item[0] == choice_num), None)
+    if selected is None:
+        raise SystemExit("Выбери номер от 1 до 6 и запусти программу снова.")
+    _, label, backend, default_model, default_url = selected
+    model = input(f"Модель [{default_model or 'введи имя модели'}]: ").strip() or default_model
+    base_url = default_url
+    if backend == "openai":
+        base_url = input("Base URL (например https://api.example.com/v1): ").strip()
+    elif default_url:
+        custom_url = input(f"Base URL [{default_url}]: ").strip()
+        base_url = custom_url or default_url
+    api_key = ""
+    if backend in {"groq", "openrouter", "openai"}:
+        api_key = getpass.getpass("API-ключ: ").strip()
+        if not api_key:
+            raise SystemExit("Для выбранного провайдера нужен API-ключ.")
+    if not model or (backend == "openai" and not base_url):
+        raise SystemExit("Нужно указать модель и Base URL (для custom API).")
+    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    os.chmod(CONFIG_DIR, 0o700)
+    values = [f"export KAKAPO_BACKEND={shlex.quote(backend)}", f"export KAKAPO_MODEL={shlex.quote(model)}"]
+    if base_url:
+        values.append(f"export KAKAPO_BASE_URL={shlex.quote(base_url)}")
+    if api_key:
+        values.append(f"export KAKAPO_API_KEY={shlex.quote(api_key)}")
+    CONFIG_FILE.write_text("\n".join(values) + "\n", encoding="utf-8")
+    os.chmod(CONFIG_FILE, 0o600)
+    os.environ.update({"KAKAPO_BACKEND": backend, "KAKAPO_MODEL": model})
+    if base_url:
+        os.environ["KAKAPO_BASE_URL"] = base_url
+    if api_key:
+        os.environ["KAKAPO_API_KEY"] = api_key
+    os.environ.pop("KAKAPO_SETUP_REQUIRED", None)
+    print(f"Настройки {label} сохранены в {CONFIG_FILE}\n")
+
+import brain  # noqa: E402 — provider configuration must be loaded first
 
 # Ваши команды и описания к ним
 commands = {
@@ -48,13 +116,19 @@ TOOLS = {
 }
 
 SYSTEM = Path(__file__).parent.joinpath("system_prompt.txt").read_text(encoding="utf-8")
-
+try:
+    PROFILE = Path(__file__).with_name("profile.txt").read_text(encoding="utf-8")
+except FileNotFoundError:
+    PROFILE = ""
 CHATS_DIR = Path(__file__).parent / "out" / ".chats"
 CHATS_DIR.mkdir(parents=True, exist_ok=True)
 
 def load_chat(chat_id: str):
     f = CHATS_DIR / f"chat_{chat_id}.json"
-    msgs = [{"role": "system", "content": SYSTEM}]
+    msgs = [{
+    "role": "system",
+    "content": f"{SYSTEM}\n\n[ПРОФИЛЬ ПОЛЬЗОВАТЕЛЯ]\n{PROFILE}" if PROFILE else SYSTEM,
+    }]
     if f.exists():
         msgs.extend(json.loads(f.read_text(encoding="utf-8"))[-6:])
     return f, msgs
@@ -68,15 +142,16 @@ session = PromptSession(
 )
 
 
-if os.environ.get("KAKAPO_BACKEND", "ollama").lower() == "groq":
+backend = brain.BACKEND
+if backend in {"groq", "openrouter", "openai", "openai-compatible"}:
     key_session = PromptSession(history=DummyHistory())
-    api_key = os.environ.get("GROQ_API_KEY", "").strip()
+    api_key = (os.environ.get("KAKAPO_API_KEY") or os.environ.get("GROQ_API_KEY", "")).strip()
 
     if not api_key:
         while True:
             try:
                 api_key = key_session.prompt(
-                    "Введите API-ключ Groq: ",
+                    f"Введите API-ключ ({backend}): ",
                     is_password=True,
                 ).strip()
             except (EOFError, KeyboardInterrupt):
@@ -103,13 +178,21 @@ if os.environ.get("KAKAPO_BACKEND", "ollama").lower() == "groq":
         os.chmod(config_dir, 0o700)
 
         config_file = config_dir / "env"
+        saved_values = {
+            "KAKAPO_BACKEND": backend,
+            "KAKAPO_MODEL": os.environ.get("KAKAPO_MODEL", ""),
+            "KAKAPO_BASE_URL": os.environ.get("KAKAPO_BASE_URL", ""),
+            "KAKAPO_API_KEY": api_key,
+        }
         config_file.write_text(
-            f"export KAKAPO_BACKEND={shlex.quote('groq')}\n"
-            f"export GROQ_API_KEY={shlex.quote(api_key)}\n",
+            "".join(
+                f"export {name}={shlex.quote(value)}\n"
+                for name, value in saved_values.items() if value
+            ),
             encoding="utf-8",
         )
         os.chmod(config_file, 0o600)
-        os.environ["GROQ_API_KEY"] = api_key
+        os.environ["KAKAPO_API_KEY"] = api_key
 
 while True:
     try:
@@ -127,12 +210,16 @@ while True:
             print()
             continue
         elif q == "/new":
-            next_id = str(len(list(CHATS_DIR.glob("chat_*.json"))) + 1)
+            ids = (p.stem.removeprefix("chat_") for p in CHATS_DIR.glob("chat_*.json"))
+            next_id = str(max((int(cid) for cid in ids if cid.isascii() and cid.isdecimal()), default=0) + 1)
             chat_file, messages = load_chat(next_id)
             print(f"Создан новый чат #{next_id}")
             continue
         elif q.startswith("/del "):
             cid = q.split(maxsplit=1)[1].strip()
+            if not (cid.isascii() and cid.isdecimal()):
+                print("Укажи числовой номер чата.")
+                continue
             target = CHATS_DIR / f"chat_{cid}.json"
             if target.exists():
                 target.unlink()
@@ -149,23 +236,22 @@ while True:
             continue
         elif q.startswith("/chat "):
             cid = q.split(maxsplit=1)[1].strip()
+            if not (cid.isascii() and cid.isdecimal()):
+                print("Укажи числовой номер чата.")
+                continue
             chat_file, messages = load_chat(cid)
             print(f"Переключено на чат #{cid}")
             continue
-        messages.append({"role": "user", "content": q})
-        reply = brain.ask(messages)
-        clean = [m for m in messages[1:] if m.get("role") in ("user", "assistant") and m.get("content")]
-        chat_file.write_text(json.dumps(clean[-6:], ensure_ascii=False, indent=2), encoding="utf-8")
-        try:
-            sessions_update.touch(q)
-        except Exception:
-            pass
-
-        for round_num in range(8):
+        turn = [{"role": "user", "content": q}]
+        for round_num in range(9):
+            reply = brain.ask([*messages, *turn])
             if not reply.message.tool_calls:
-                if os.environ.get("KAKAPO_BACKEND", "ollama") == "ollama":
-                    messages.append({"role": "assistant", "content": reply.message.content})
+                turn.append(reply.assistant_message)
                 break
+            if round_num == 8:
+                print("Достигнут лимит в 8 раундов вызова инструментов.")
+                break
+            turn.append(reply.assistant_message)
 
             print(f"[раунд] {round_num}")
             for call in reply.message.tool_calls:
@@ -183,23 +269,35 @@ while True:
                 if tool_fn is None:
                     result = f"{name} неизвестен"
                 else:
-                    result = tool_fn(**args)
+                    try:
+                        result = tool_fn(**args)
+                    except Exception as exc:
+                        result = f"Ошибка инструмента: {exc}"
                     print(f"[result] {str(result)[:200]}")
 
                 tm = {"role": "tool", "content": str(result)}
-                if os.environ.get("KAKAPO_BACKEND", "ollama") == "ollama":
+                if backend == "ollama":
                     tm["tool_name"] = name
                 if getattr(call, "id", None):
                     tm["tool_call_id"] = call.id
-                messages.append(tm)
+                turn.append(tm)
 
-            reply = brain.ask(messages)
-        else:
-            print("Не уложился в 5 шагов")
-    except APIError as e:
+        completed = [turn[0]]
+        if turn[-1]["role"] == "assistant":
+            completed.append(turn[-1])
+        clean = [
+            {"role": message["role"], "content": message["content"]}
+            for message in [*messages[1:], *completed]
+            if message["role"] in {"user", "assistant"} and message.get("content")
+        ][-6:]
+        sessions_update.atomic_write_json(chat_file, clean)
+        messages = [messages[0], *clean]
+        try:
+            sessions_update.touch(q)
+        except (OSError, ValueError) as exc:
+            print(f"Не удалось обновить данные сессии: {exc}")
+    except (APIError, OSError, RuntimeError, ValueError) as e:
         print(f"Ошибка: {e}")
-        err = str(e)[:500]
-        messages.append({"role": "user", "content": str(err)})
     except (EOFError, KeyboardInterrupt):
         print("\nВыход.")
         break

@@ -12,9 +12,7 @@ TOKEN.txt
 
 client_secret.json
 token.json
-
-client_secret.json
-token.json
+profile.txt
 
 .kakapo_history
 out/
