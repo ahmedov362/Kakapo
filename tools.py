@@ -1,3 +1,4 @@
+import sys
 from pathlib import Path
 import shlex
 import subprocess
@@ -95,7 +96,7 @@ def yt_analytics(days: int = 28):
     """
     days = max(1, min(90, int(days)))
     cmd = [
-    str(BASE_DIR / ".venv" / "bin" / "python"),
+    sys.executable,
     str(YT_SCRIPT),
     str(days),
     ]
@@ -160,7 +161,7 @@ def write_file(path: str, content: str, mode: Literal["w", "a"] = "w") -> str:
 def shell(command: str) -> str:
     """Выполняет безопасную shell-команду и возвращает вывод.
 
-    Разрешены только: ls, pwd, head, date, echo whoami.
+    Разрешены только: ls, pwd, date, echo whoami.
     Все прочие команды (rm, curl, python3 и т.д.) — требуют подтверждения [N/y].
     Вывод усекается до 2000 символов. Выполняется из папки Kakapo/.
 
@@ -214,16 +215,16 @@ def shell(command: str) -> str:
         elif set(cmd) & BLACKLIST_FLAGS:
             return "Этот флаг нельзя использовать!"
         elif cmd[0] not in allowed_commands:
-            while True:
-                a = input(f"Этой команды({cmd[0]}) нет в списке одобренных.\nВыполнить?[N/y]").lower()
-                if a == "n":
-                    return "Пользователь отказал в выполнении команды."
-                elif a == "y":
-                    break
-                else:
-                    print(f"Введино некоректное значение {a}.\nМожно ввести тольно N или y ")
-                    continue
-        
+            try:
+                answer = input(
+                    f"Команда: {shlex.join(cmd)!r}\n"
+                    f"Рабочая папка: {BASE_DIR}\nВыполнить? [N/y] "
+                ).strip().lower()
+            except (EOFError, KeyboardInterrupt):
+                answer = ""
+            if answer != "y":
+                return "Пользователь отказал в выполнении команды."
+
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=15, cwd=BASE_DIR)
         out = r.stdout if r.stdout else r.stderr
         if len(out) > 2000:

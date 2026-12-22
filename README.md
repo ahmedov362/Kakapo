@@ -27,7 +27,7 @@ https://github.com/user-attachments/assets/67167172-ce65-4b2a-8f9a-3b398cc82913
 
 ## Features
 
-- **Ollama or Groq:** use a local Ollama model or the Groq cloud API.
+- **Model providers:** Ollama, LM Studio, Groq, OpenRouter, and other OpenAI-compatible endpoints.
 - **Terminal chat:** saved chats and slash commands: `/help`, `/new`, `/chats`, `/chat <n>`, and `/del <n>`.
 - **Agent tools:** read files, write files only inside `out/`, run shell commands, and request YouTube Analytics. Commands outside the safe allowlist require confirmation; some dangerous commands are blocked.
 - **YouTube Analytics:** retrieve channel statistics, top videos, and traffic sources through YouTube Data API v3 and YouTube Analytics API v2. Generate CSV reports and a traffic-source chart.
@@ -75,7 +75,9 @@ If `~/.local/bin` is in your `PATH`, you can run `kakapo` directly.
 | Ollama | `qwen3:8b` (downloaded by the installer) |
 | Groq | `qwen/qwen3.8-27b` |
 
-There is no interactive model picker in the current release. `KAKAPO_BACKEND` selects `ollama` or `groq`; `KAKAPO_MODEL` can override the model, and `GROQ_API_KEY` supplies the Groq key when set in the environment.
+OpenAI-compatible endpoints are supported through the `lmstudio`, `ollama-openai`, `groq`, and `openrouter` presets, or the generic `openai` backend. For LM Studio, set `KAKAPO_BACKEND=lmstudio` and `KAKAPO_MODEL` to the loaded model name. Ollama's compatible endpoint uses `KAKAPO_BACKEND=ollama-openai` and typically `KAKAPO_MODEL=qwen3:8b`. OpenRouter uses `KAKAPO_BACKEND=openrouter`, `KAKAPO_MODEL` set to a model identifier, and `KAKAPO_API_KEY` (prompted on first launch if absent). Groq remains compatible with the legacy `GROQ_API_KEY` variable.
+
+For another OpenAI-compatible service, configure `KAKAPO_BACKEND=openai`, `KAKAPO_BASE_URL=https://.../v1`, `KAKAPO_MODEL=...`, and, if required, `KAKAPO_API_KEY=...`. Local endpoints that do not require authentication can omit the key. These settings must be available to the process; keys entered interactively are stored in the restricted-permission config file.
 
 ## Chat commands
 
@@ -116,9 +118,12 @@ The period is 1–90 days (28 by default). When data is available, reports are w
 
 ## Safety and local data
 
+- Create an optional `profile.txt` beside `main.py` to personalize responses. Kakapo includes its contents in the system message sent to the selected provider. Keep the profile limited to information you are comfortable sharing with that provider.
+- Kakapo keeps up to six recent text messages per chat in `out/.chats/`, including the final response. The latest request is also saved in `out/.sessions/current.json`.
+
 - The `write_file` tool only writes inside `out/`.
 - The `read_file` tool blocks filenames containing terms such as `secret`, `token`, `password`, `.env`, or `.gitignore`.
-- Only a small set of shell commands runs without confirmation. Other commands require confirmation; dangerous commands are blocked. Shell pipelines and redirection are not supported.
+- Only a small set of shell commands runs without confirmation. For other commands, the confirmation prompt shows the executable, arguments, and working directory. Press Enter to cancel. Some commands and flags are blocked. Shell pipelines and redirection are not supported.
 - Chat data, reports, and OAuth files are stored locally. Review `.gitignore` and never commit credentials or API keys.
 
 ## Troubleshooting
