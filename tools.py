@@ -1,14 +1,16 @@
+import io
+import shlex
+import shutil
+import subprocess
 import sys
 from pathlib import Path
-import shlex
-import subprocess
-import io
 from typing import Literal
+
 from PIL import Image
-from term_image.image import AutoImage
+from term_image.image import AutoImage, GraphicsImage
 from wand.image import Image as WandImage
 
-
+from tui import confirm_command
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -33,14 +35,22 @@ def show_any_image(path: str | Path, width: int = 80) -> str:
         if not file_path.exists():
             return f"Ошибка: файл не найден ({file_path})"
 
+        unavailable = f"Терминал не поддерживает вывод PNG здесь. Файл: {file_path.resolve()}"
+        if not sys.stdout.isatty():
+            return unavailable
+
         with WandImage(filename=str(file_path)) as img:
             png_bytes = img.make_blob("png")
 
-        pil_img = Image.open(io.BytesIO(png_bytes))
-        
-        term_img = AutoImage(pil_img)
-        term_img.width = width
-        print(term_img)  # Выведет строго слева и БЕЗ единой лишней пустой строки снизу!
+        with Image.open(io.BytesIO(png_bytes)) as pil_img:
+            terminal = shutil.get_terminal_size()
+            image = AutoImage(pil_img, width=max(1, min(width, terminal.columns - 1)))
+            if not isinstance(image, GraphicsImage):
+                return unavailable
+            max_height = max(1, terminal.lines - 8)
+            if image.rendered_height > max_height:
+                image.height = max_height
+            image.draw(h_align="left", pad_height=1, animate=False)
 
         return "Картинка успешно выведена"
 
@@ -91,7 +101,7 @@ def read_file(path):
 
 def yt_analytics(days: int = 28):
     """
-    Отчёт по источникам трафика моего YouTube-канала за последние 
+    Отчёт по источникам трафика моего YouTube-канала за последние
     N дней (1–90, по умолчанию 28).Нужен VPN. Вызов без параметров обычно не нужен
     """
     days = max(1, min(90, int(days)))
@@ -108,7 +118,7 @@ def yt_analytics(days: int = 28):
         return out[:3000]
     except subprocess.TimeoutExpired:
         return "YouTube API долго не отвечает (проверь VPN)"
-    
+
 
 def write_file(path: str, content: str, mode: Literal["w", "a"] = "w") -> str:
     """Записывает или дозаписывает текст в файл.
@@ -162,11 +172,11 @@ def shell(command: str) -> str:
     """Выполняет безопасную shell-команду и возвращает вывод.
 
     Разрешены только: ls, pwd, date, echo whoami.
-    Все прочие команды (rm, curl, python3 и т.д.) — требуют подтверждения [N/y].
+    Остальные команды требуют интерактивного подтверждения, если они не заблокированы.
     Вывод усекается до 2000 символов. Выполняется из папки Kakapo/.
 
     Args:
-        command: строка с командой, например "ls" или "cat demo.py"
+        command: строка с командой, например "ls" или "cat README.md"
 
     Returns:
         вывод команды, либо сообщение об отказе/ошибке
@@ -201,7 +211,7 @@ def shell(command: str) -> str:
         "--force",
     }
 
-    
+
     try:
         allowed_commands = ["ls","pwd","date","echo","whoami"]
         cmd = shlex.split(command)
@@ -212,28 +222,32 @@ def shell(command: str) -> str:
             return "Пустая строка!"
         elif cmd[0] in BLACKLIST_CMDS:
             return "Эту команду нельзя использовать!"
+        if len(cmd) == 2 and cmd[0] == "grep" and not cmd[1].startswith("-"):
+            cmd = ["grep", "-r", cmd[1], "."]
+        approval_command = shlex.join(cmd)
+        search_note = ""
+        if (len(cmd) == 4 and cmd[0] == "grep" and cmd[1] in {"-r", "--recursive"}
+                and not cmd[2].startswith("-") and cmd[3] in {".", "./"}):
+            search_note = "Поиск по текстовым файлам проекта с исключением служебных путей."
+            cmd = [
+                "grep", "-rIn", "--exclude-dir=.?*", "--exclude-dir=out",
+                "--exclude-dir=__pycache__", "--exclude=.*", "--exclude=*[sS][eE][cC][rR][eE][tT]*",
+                "--exclude=*[tT][oO][kK][eE][nN]*", "--exclude=*[pP][aA][sS][sS][wW][oO][rR][dD]*",
+                "--exclude=*credentials*", "--exclude=profile.txt", "-e", cmd[2], "--", ".",
+            ]
         elif set(cmd) & BLACKLIST_FLAGS:
             return "Этот флаг нельзя использовать!"
-        elif cmd[0] not in allowed_commands:
-            try:
-                answer = input(
-                    f"Команда: {shlex.join(cmd)!r}\n"
-                    f"Рабочая папка: {BASE_DIR}\nВыполнить? [N/y] "
-                ).strip().lower()
-            except (EOFError, KeyboardInterrupt):
-                answer = ""
-            if answer != "y":
-                return "Пользователь отказал в выполнении команды."
+        if cmd[0] not in allowed_commands and not confirm_command(approval_command, BASE_DIR, search_note):
+            return "Пользователь отказал в выполнении команды."
 
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=15, cwd=BASE_DIR)
+        r = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=15, cwd=BASE_DIR)
         out = r.stdout if r.stdout else r.stderr
         if len(out) > 2000:
             out = out[:2000] + f"\n...(обрезано, всего {len(out)} символов)"
+        if r.returncode == 1 and not out and (cmd[0] == "grep" or cmd[:2] == ["git", "grep"]):
+            return "Совпадений нет."
         if r.returncode != 0:
             return f"Ошибка! Код: {r.returncode}: {out.strip()}"
         return out
     except Exception as e:
         return f"Произошла ошибка: {e}"
-
-
-

@@ -8,7 +8,7 @@
 [![Python 3.14+](https://img.shields.io/badge/Python-3.14%2B-blue.svg)](https://www.python.org/)
 [![Linux](https://img.shields.io/badge/OS-Linux-lightgrey.svg)](https://www.kernel.org/)
 
-A Python CLI AI agent for working with project files, running approved tools, querying YouTube Analytics, and displaying charts and images in a supported terminal. Choose local **Ollama** or the cloud **Groq API**.
+Kakapo is an open-source AI agent for the Linux terminal. Chat with local models through Ollama or LM Studio, or connect Groq, OpenRouter, or another OpenAI-compatible endpoint. Use Kakapo to read project files, run approved commands, and generate YouTube Analytics reports from the command line.
 
 ## Screenshots
 
@@ -123,7 +123,7 @@ The period is 1–90 days (28 by default). When data is available, reports are w
 
 - The `write_file` tool only writes inside `out/`.
 - The `read_file` tool blocks filenames containing terms such as `secret`, `token`, `password`, `.env`, or `.gitignore`.
-- Only a small set of shell commands runs without confirmation. For other commands, the confirmation prompt shows the executable, arguments, and working directory. Press Enter to cancel. Some commands and flags are blocked. Shell pipelines and redirection are not supported.
+- Only a small set of shell commands runs without confirmation. For other commands, the confirmation prompt shows the executable, arguments, and working directory. Use the arrow keys to select **Run once**, then press Enter. **Cancel** is selected by default, and Esc closes the menu. Some commands and flags are blocked. Shell pipelines and redirection are not supported.
 - Chat data, reports, and OAuth files are stored locally. Review `.gitignore` and never commit credentials or API keys.
 
 ## Troubleshooting

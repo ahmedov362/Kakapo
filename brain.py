@@ -9,11 +9,13 @@ import json
 import os
 import time
 from types import SimpleNamespace
+
+from openai import APITimeoutError, BadRequestError, OpenAI, RateLimitError
 from rich.console import Console
 from rich.live import Live
-from rich.markdown import Markdown
-from openai import OpenAI, BadRequestError, RateLimitError, APITimeoutError
+
 import tools
+from tui import render_answer, show_stats
 
 console = Console()
 
@@ -81,10 +83,10 @@ TOOL_SCHEMAS = [
     _fn(
         "shell",
         "Выполняет shell-команду в папке проекта и возвращает вывод (до 2000 символов). "
-        "Без подтверждения разрешены: ls, pwd, cat, head, date, echo, wc, grep, whoami. "
+        "Без подтверждения разрешены: ls, pwd, date, echo, whoami. Поиск через git grep требует подтверждения. "
         "Перенаправление (>, >>) и пайпы (|) НЕ поддерживаются. "
         "НЕ использовать для создания/изменения файлов — для этого write_file.",
-        {"command": {"type": "string", "description": "строка с командой, например 'ls' или 'cat demo.py'"}},
+        {"command": {"type": "string", "description": "строка с командой, например 'ls' или 'cat README.md'"}},
         ["command"],
     ),
     _fn(
@@ -116,16 +118,6 @@ TOOL_SCHEMAS = [
 ]
 
 
-def _stats(t0, prompt_tokens, completion_tokens, reasoning_tokens):
-    dt = max(time.perf_counter() - t0, 1e-6)
-    cps = (completion_tokens or 0) / dt
-    rt = f" · reasoning {reasoning_tokens}" if reasoning_tokens else ""
-    print(
-        f"[stats] {completion_tokens or 0} tok answer{rt} · {dt:.1f}с · "
-        f"{cps:.1f} tok/s · промпт {prompt_tokens or 0}"
-    )
-
-
 def _tool_namespace(name, arguments, tc_id=None):
     return SimpleNamespace(
         id=tc_id,
@@ -143,12 +135,10 @@ def _ask_ollama(messages):
         think=False,
         tools=[tools.read_file, tools.write_file, tools.shell],
     )
-    prompt = getattr(resp, "prompt_eval_count", None)
-    completion = getattr(resp, "eval_count", None)
-    _stats(t0, prompt, completion, None)
     m = resp.message
     if m.content:
-        console.print(Markdown(m.content))
+        console.print(render_answer(m.content))
+    show_stats(console, time.perf_counter() - t0, resp.eval_count)
     tcs = [
         _tool_namespace(tc.function.name, tc.function.arguments)
         for tc in (m.tool_calls or [])
@@ -180,8 +170,6 @@ def _ask_openai_compatible(messages):
         kwargs["reasoning_effort"] = "low"
 
     t0 = time.perf_counter()
-
-
     kwargs["max_tokens"] = 999 if BACKEND == "groq" else 4096
     for attempt in range(3):
         try:
@@ -206,7 +194,7 @@ def _ask_openai_compatible(messages):
     usage = None
     finish_reason = None
 
-    with Live(Markdown(""), console=console, refresh_per_second=15) as live:
+    with Live(console=console, refresh_per_second=15) as live:
         for chunk in stream:
             if getattr(chunk, "usage", None):
                 usage = chunk.usage
@@ -220,7 +208,7 @@ def _ask_openai_compatible(messages):
             delta = choice.delta
             if delta.content:
                 text_parts.append(delta.content)
-                live.update(Markdown("".join(text_parts)))
+                live.update(render_answer("".join(text_parts)))
             for tc in delta.tool_calls or []:
                 item = tc_map.setdefault(tc.index, {"id": "", "name": "", "args": ""})
                 item["id"] += tc.id or ""
@@ -254,18 +242,7 @@ def _ask_openai_compatible(messages):
             for tc in tcs
         ]
 
-    prompt_tokens = getattr(usage, "prompt_tokens", None)
-    completion_tokens = getattr(usage, "completion_tokens", None)
-    reasoning_tokens = None
-    try:
-        reasoning_tokens = getattr(
-            getattr(usage, "completion_tokens_details", None),
-            "reasoning_tokens",
-            None,
-        )
-    except Exception:
-        reasoning_tokens = None
-    _stats(t0, prompt_tokens, completion_tokens, reasoning_tokens)
+    show_stats(console, time.perf_counter() - t0, getattr(usage, "completion_tokens", None))
 
     return SimpleNamespace(
         message=SimpleNamespace(content=content_str, tool_calls=tcs or None),
@@ -276,8 +253,6 @@ def _ask_openai_compatible(messages):
 
 def ask(messages):
     if BACKEND in COMPAT_BACKENDS:
-        return _ask_openai_compatible(messages)
-    if BACKEND == "groq":  # legacy alias, also supported as a compatible preset
         return _ask_openai_compatible(messages)
     if BACKEND == "ollama":
         return _ask_ollama(messages)

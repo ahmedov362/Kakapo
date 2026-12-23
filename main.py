@@ -1,15 +1,29 @@
+import getpass
 import json
 import os
-from pathlib import Path
-from tui import show_banner
-import tools
-import sessions_update
 import shlex
-import getpass
+import shutil
+import sys
+from pathlib import Path
+
+from openai import APIError
 from prompt_toolkit import PromptSession
 from prompt_toolkit.completion import Completer, Completion
-from openai import APIError
-from prompt_toolkit.history import FileHistory, DummyHistory
+from prompt_toolkit.history import DummyHistory, FileHistory
+
+import sessions_update
+import tools
+from tui import (
+  CHAT_STYLE,
+  chat_input_at_bottom,
+  reset_transcript_region,
+  select_chat,
+  show_banner,
+  show_chat_message,
+  show_tool_call,
+  show_tool_result,
+)
+
 
 class SlashCompleter(Completer):
 
@@ -134,11 +148,16 @@ def load_chat(chat_id: str):
     return f, msgs
 
 chat_file, messages = load_chat("1")
-show_banner()
+show_banner(brain.BACKEND, brain.MODEL)
 session = PromptSession(
     history=FileHistory('.kakapo_history'),
     completer=SlashCompleter(commands),
     complete_while_typing=True,
+    reserve_space_for_menu=0,
+    erase_when_done=True,
+    style=CHAT_STYLE,
+    placeholder=[("class:placeholder", "Сообщение для Kakapo")],
+    bottom_toolbar=lambda: f" Чат {chat_file.stem.removeprefix('chat_')} · {brain.MODEL} · /help ",
 )
 
 
@@ -194,111 +213,127 @@ if backend in {"groq", "openrouter", "openai", "openai-compatible"}:
         os.chmod(config_file, 0o600)
         os.environ["KAKAPO_API_KEY"] = api_key
 
-while True:
-    try:
-        q = session.prompt(
-            "Kakapo> ",
-            is_password=False).strip()
-        if not q:
-            continue
-        elif q == "/exit":
-            break
-        elif q == "/help":
-            print("\nДоступные команды:")
-            for cmd, desc in commands.items():
-                print(f"  {cmd:<8} — {desc}")
-            print()
-            continue
-        elif q == "/new":
-            ids = (p.stem.removeprefix("chat_") for p in CHATS_DIR.glob("chat_*.json"))
-            next_id = str(max((int(cid) for cid in ids if cid.isascii() and cid.isdecimal()), default=0) + 1)
-            chat_file, messages = load_chat(next_id)
-            print(f"Создан новый чат #{next_id}")
-            continue
-        elif q.startswith("/del "):
-            cid = q.split(maxsplit=1)[1].strip()
-            if not (cid.isascii() and cid.isdecimal()):
-                print("Укажи числовой номер чата.")
-                continue
-            target = CHATS_DIR / f"chat_{cid}.json"
-            if target.exists():
-                target.unlink()
-                print(f"Чат #{cid} удалён")
-                if chat_file == target:
-                    chat_file, messages = load_chat("1")
-                    print("Переключено на чат #1")
-            else:
-                print(f"Чат #{cid} не найден")
-            continue
-        elif q == "/chats":
-            for p in sorted(CHATS_DIR.glob("chat_*.json")):
-                print(" -", p.stem)
-            continue
-        elif q.startswith("/chat "):
-            cid = q.split(maxsplit=1)[1].strip()
-            if not (cid.isascii() and cid.isdecimal()):
-                print("Укажи числовой номер чата.")
-                continue
-            chat_file, messages = load_chat(cid)
-            print(f"Переключено на чат #{cid}")
-            continue
-        turn = [{"role": "user", "content": q}]
-        for round_num in range(9):
-            reply = brain.ask([*messages, *turn])
-            if not reply.message.tool_calls:
-                turn.append(reply.assistant_message)
-                break
-            if round_num == 8:
-                print("Достигнут лимит в 8 раундов вызова инструментов.")
-                break
-            turn.append(reply.assistant_message)
-
-            print(f"[раунд] {round_num}")
-            for call in reply.message.tool_calls:
-                name = call.function.name
-                args = call.function.arguments
-                tool_fn = TOOLS.get(name)
-                print(f"[tool] {name}({args})")
-
-                if isinstance(args, str):
-                    try:
-                        args = json.loads(args)
-                    except Exception:
-                        args = {}
-
-                if tool_fn is None:
-                    result = f"{name} неизвестен"
-                else:
-                    try:
-                        result = tool_fn(**args)
-                    except Exception as exc:
-                        result = f"Ошибка инструмента: {exc}"
-                    print(f"[result] {str(result)[:200]}")
-
-                tm = {"role": "tool", "content": str(result)}
-                if backend == "ollama":
-                    tm["tool_name"] = name
-                if getattr(call, "id", None):
-                    tm["tool_call_id"] = call.id
-                turn.append(tm)
-
-        completed = [turn[0]]
-        if turn[-1]["role"] == "assistant":
-            completed.append(turn[-1])
-        clean = [
-            {"role": message["role"], "content": message["content"]}
-            for message in [*messages[1:], *completed]
-            if message["role"] in {"user", "assistant"} and message.get("content")
-        ][-6:]
-        sessions_update.atomic_write_json(chat_file, clean)
-        messages = [messages[0], *clean]
+used_transcript_region = False
+try:
+    while True:
         try:
-            sessions_update.touch(q)
-        except (OSError, ValueError) as exc:
-            print(f"Не удалось обновить данные сессии: {exc}")
-    except (APIError, OSError, RuntimeError, ValueError) as e:
-        print(f"Ошибка: {e}")
-    except (EOFError, KeyboardInterrupt):
-        print("\nВыход.")
-        break
+            terminal = shutil.get_terminal_size()
+            framed = (
+                sys.stdin.isatty() and sys.stdout.isatty() and os.environ.get("TERM") != "dumb"
+                and terminal.columns >= 30 and terminal.lines >= 6
+            )
+            if framed:
+                used_transcript_region = True
+            elif used_transcript_region:
+                reset_transcript_region()
+                used_transcript_region = False
+            with chat_input_at_bottom(framed):
+                q = session.prompt("❯ ", show_frame=framed).strip()
+            if not q:
+                continue
+            elif q == "/exit":
+                break
+            elif q == "/help":
+                print("\nДоступные команды:")
+                for cmd, desc in commands.items():
+                    print(f"  {cmd:<8} — {desc}")
+                print()
+                continue
+            elif q == "/new":
+                ids = (p.stem.removeprefix("chat_") for p in CHATS_DIR.glob("chat_*.json"))
+                next_id = str(max((int(cid) for cid in ids if cid.isascii() and cid.isdecimal()), default=0) + 1)
+                chat_file, messages = load_chat(next_id)
+                print(f"Создан новый чат #{next_id}")
+                continue
+            elif q.startswith("/del "):
+                cid = q.split(maxsplit=1)[1].strip()
+                if not (cid.isascii() and cid.isdecimal()):
+                    print("Укажи числовой номер чата.")
+                    continue
+                target = CHATS_DIR / f"chat_{cid}.json"
+                if target.exists():
+                    target.unlink()
+                    print(f"Чат #{cid} удалён")
+                    if chat_file == target:
+                        chat_file, messages = load_chat("1")
+                        print("Переключено на чат #1")
+                else:
+                    print(f"Чат #{cid} не найден")
+                continue
+            elif q == "/chats":
+                selected = select_chat(chat_file)
+                if selected and selected != chat_file:
+                    chat_file, messages = load_chat(selected.stem.removeprefix("chat_"))
+                    print(f"Открыт чат #{selected.stem.removeprefix('chat_')}")
+                continue
+            elif q.startswith("/chat "):
+                cid = q.split(maxsplit=1)[1].strip()
+                if not (cid.isascii() and cid.isdecimal()):
+                    print("Укажи числовой номер чата.")
+                    continue
+                chat_file, messages = load_chat(cid)
+                print(f"Переключено на чат #{cid}")
+                continue
+            if framed:
+                show_chat_message(q)
+            turn = [{"role": "user", "content": q}]
+            for round_num in range(9):
+                reply = brain.ask([*messages, *turn])
+                if not reply.message.tool_calls:
+                    turn.append(reply.assistant_message)
+                    break
+                if round_num == 8:
+                    print("Достигнут лимит в 8 раундов вызова инструментов.")
+                    break
+                turn.append(reply.assistant_message)
 
+                for call in reply.message.tool_calls:
+                    name = call.function.name
+                    args = call.function.arguments
+                    tool_fn = TOOLS.get(name)
+
+                    if isinstance(args, str):
+                        try:
+                            args = json.loads(args)
+                        except Exception:
+                            args = {}
+
+                    show_tool_call(name, args, round_num + 1)
+                    if tool_fn is None:
+                        result = f"{name} неизвестен"
+                    else:
+                        try:
+                            result = tool_fn(**args)
+                        except Exception as exc:
+                            result = f"Ошибка инструмента: {exc}"
+                    show_tool_result(str(result))
+
+                    tm = {"role": "tool", "content": str(result)}
+                    if backend == "ollama":
+                        tm["tool_name"] = name
+                    if getattr(call, "id", None):
+                        tm["tool_call_id"] = call.id
+                    turn.append(tm)
+
+            completed = [turn[0]]
+            if turn[-1]["role"] == "assistant":
+                completed.append(turn[-1])
+            clean = [
+                {"role": message["role"], "content": message["content"]}
+                for message in [*messages[1:], *completed]
+                if message["role"] in {"user", "assistant"} and message.get("content")
+            ][-6:]
+            sessions_update.atomic_write_json(chat_file, clean)
+            messages = [messages[0], *clean]
+            try:
+                sessions_update.touch(q)
+            except (OSError, ValueError) as exc:
+                print(f"Не удалось обновить данные сессии: {exc}")
+        except (APIError, OSError, RuntimeError, ValueError) as e:
+            print(f"Ошибка: {e}")
+        except (EOFError, KeyboardInterrupt):
+            print("\nВыход.")
+            break
+finally:
+    if used_transcript_region:
+        reset_transcript_region()
