@@ -9,15 +9,15 @@
 
 Аргумент: N — число дней (1-90, по умолчанию 28).
 """
-import json, os, sys
+import sys
 from datetime import date, timedelta
 from pathlib import Path
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import pandas as pd
-
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
@@ -109,8 +109,10 @@ if rows:
     label_translated = df["insightTrafficSourceType"].str.replace("_", " ")
     plt.figure(figsize=(9, 5))
     plt.barh(label_translated[::-1], df["views"][::-1])
-    plt.xlabel("Views"); plt.title(f"Traffic sources {start}..{end}")
-    plt.tight_layout(); plt.savefig(HERE / "traffic_sources.png")
+    plt.xlabel("Views")
+    plt.title(f"Traffic sources {start}..{end}")
+    plt.tight_layout()
+    plt.savefig(HERE / "traffic_sources.png")
     print(f"График: {HERE / 'traffic_sources.png'}")
 else:
     print("Нет данных по источникам за период.")
