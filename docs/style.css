@@ -42,10 +42,11 @@ pre { background: #0c130d; color: var(--accent); padding: 1rem; border-radius: .
 .bottom { margin-top: 2rem; border-top: 1px solid var(--line); flex-wrap: wrap; }
 
 @media (max-width: 720px) {
+  .command pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   .hero, .report, .features { grid-template-columns: minmax(0, 1fr); }
 }
 
-.command { display: grid; }
+.command { display: grid; grid-template-columns: minmax(0, 1fr); }
 .command pre { margin-top: .5rem; }
 .copy {
   justify-self: end;

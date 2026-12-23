@@ -1,3 +1,4 @@
+import os
 import io
 import shlex
 import re
@@ -8,8 +9,6 @@ from pathlib import Path
 from typing import Literal
 
 from PIL import Image
-from term_image.image import AutoImage, GraphicsImage
-from wand.image import Image as WandImage
 
 from tui import confirm_command
 
@@ -20,7 +19,7 @@ OUT_DIR = BASE_DIR / "out"
 YT_SCRIPT = BASE_DIR / "yt_analytics.py"
 
 
-def show_any_image(path: str | Path, width: int = 80) -> str:
+def show_any_image(path: str | Path, width: int = 55) -> str:
     """Выводит картинку любого формата (включая SVG) в терминал.
 
     Args:
@@ -31,14 +30,21 @@ def show_any_image(path: str | Path, width: int = 80) -> str:
         статус выполнения или текст ошибки
     """
     try:
-        file_path = Path(path).expanduser()
+        file_path = (BASE_DIR / Path(path).expanduser())
 
         if not file_path.exists():
             return f"Ошибка: файл не найден ({file_path})"
 
-        unavailable = f"Терминал не поддерживает вывод PNG здесь. Файл: {file_path.resolve()}"
-        if not sys.stdout.isatty():
+        unavailable = f"Просмотр изображения в этом терминале недоступен. Файл: {file_path.resolve()}"
+        if not sys.stdout.isatty() or not (
+            os.environ.get("KITTY_WINDOW_ID") or os.environ.get("TERM") == "xterm-kitty"
+            or os.environ.get("TERM_PROGRAM") in {"WezTerm", "iTerm.app", "Konsole"}
+            or os.environ.get("KONSOLE_VERSION")
+        ):
             return unavailable
+
+        from term_image.image import AutoImage, GraphicsImage
+        from wand.image import Image as WandImage
 
         with WandImage(filename=str(file_path)) as img:
             png_bytes = img.make_blob("png")
@@ -58,6 +64,15 @@ def show_any_image(path: str | Path, width: int = 80) -> str:
     except Exception as e:
         return f"Ошибка при открытии изображения: {e}"
 
+def protected_name(path: Path) -> bool:
+    name = path.name.casefold()
+    words = re.findall(r"[a-z0-9]+", re.sub(r"([a-z])([A-Z])", r"\1_\2", path.name).casefold())
+    return (name in {"env", ".gitignore"} or name.startswith(".env")
+            or any(word in {"secret", "secrets", "token", "tokens", "password",
+                            "passwords", "credentials", "apikey"} for word in words)
+            or name.startswith(("client_secret", "credentials")))
+
+
 def read_file(path):
     """Читает текстовый файл (до 3000 символов).
 
@@ -71,11 +86,10 @@ def read_file(path):
         Содержимое, отказ или ошибка.
     """
     try:
-        full_path = Path(path).expanduser().resolve()
+        full_path = (BASE_DIR / Path(path).expanduser()).resolve()
         base_dir = BASE_DIR.resolve()
 
-        keywords = ("secret", "token", "password", ".env", ".gitignore")
-        if any(word in full_path.name.lower() for word in keywords):
+        if protected_name(full_path):
             return "Отказано в доступе"
 
         if not full_path.is_relative_to(base_dir):
@@ -116,7 +130,7 @@ def yt_analytics(
         report = "video-compare" if second_video else "daily"
     if report not in sections:
         return "Выбери отчёт: overview, channel, top, traffic, daily, compare или video-compare."
-    if not isinstance(days, int) or days < 1:
+    if type(days) is not int or days < 1:
         return "Укажи целое число дней не меньше 1."
     if bool(start_date) != bool(end_date):
         return "Укажи обе даты в формате YYYY-MM-DD."
@@ -143,6 +157,8 @@ def yt_analytics(
                 return result.stderr.strip()
             if result.returncode == 2:
                 return result.stderr.splitlines()[-1] if result.stderr else "Проверь параметры отчёта."
+            if result.stderr.startswith("YouTube API HTTP "):
+                return result.stderr.strip()
             return f"YouTube Analytics не смог собрать отчёт (код {result.returncode})."
         output = result.stdout.strip()
         if show_chart and sys.stdout.isatty():
@@ -173,28 +189,23 @@ def write_file(path: str, content: str, mode: Literal["w", "a"] = "w") -> str:
     if mode not in ("w", "a"):
         return "Ошибка: параметр mode должен быть 'w' или 'a'"
 
-    p = Path(path).expanduser().resolve()
+    p = (BASE_DIR / Path(path).expanduser()).resolve()
     allowed_dirs = (
         OUT_DIR,
     )
 
     if not any(p.is_relative_to(d.resolve()) for d in allowed_dirs):
-        return "Это не твои папки, доступ запрещен!"
+        return "Запись разрешена только в каталоге out/."
+
+    if any(p.is_relative_to(OUT_DIR / directory) for directory in (".chats", ".sessions")):
+        return "Служебный каталог Kakapo защищён от записи."
 
     try:
-        keywords = ("secret", "token", "password",".env",".gitignore")
-        name = p.name.lower()
-        if any(w in name for w in keywords):
+        if protected_name(p):
             return "Отказано в доступе"
 
         p.parent.mkdir(parents=True, exist_ok=True)
 
-        # Если дозаписываем в непустой файл без переноса строки в конце — добавляем \n
-        if mode == "a" and p.exists() and p.stat().st_size > 0:
-            with p.open("rb") as f:
-                f.seek(-1, 2)
-                if f.read(1) != b"\n":
-                    content = "\n" + content
         with p.open(mode, encoding="utf-8") as f:
             f.write(content)
         action = "дописано" if mode == "a" else "записано"
@@ -251,12 +262,14 @@ def shell(command: str) -> str:
     try:
         allowed_commands = ["ls","pwd","date","echo","whoami"]
         cmd = shlex.split(command)
+        if any(arg in {"|", "||", "&&", ">", ">>", "<", ";"} for arg in cmd):
+            return "Пайпы и перенаправления не поддерживаются."
         for i, arg in enumerate(cmd):
             if arg.startswith("~"):
                 cmd[i] = str(Path(arg).expanduser())
         if not cmd:
             return "Пустая строка!"
-        elif cmd[0] in BLACKLIST_CMDS:
+        elif Path(cmd[0]).name in BLACKLIST_CMDS:
             return "Эту команду нельзя использовать!"
         if len(cmd) == 2 and cmd[0] == "grep" and not cmd[1].startswith("-"):
             cmd = ["grep", "-r", cmd[1], "."]
@@ -271,19 +284,23 @@ def shell(command: str) -> str:
                 "--exclude=*[tT][oO][kK][eE][nN]*", "--exclude=*[pP][aA][sS][sS][wW][oO][rR][dD]*",
                 "--exclude=*credentials*", "--exclude=profile.txt", "-e", cmd[2], "--", ".",
             ]
-        elif set(cmd) & BLACKLIST_FLAGS:
+        elif set(cmd) & BLACKLIST_FLAGS or any(
+            re.fullmatch(r"-[A-Za-z]*[rR][A-Za-z]*", arg) for arg in cmd[1:]
+        ):
             return "Этот флаг нельзя использовать!"
-        if cmd[0] not in allowed_commands and not confirm_command(approval_command, BASE_DIR, search_note):
+        if not sys.stdin.isatty() and cmd[0] not in allowed_commands:
+            return "Для подтверждения команды нужен интерактивный терминал."
+        if (cmd[0] not in allowed_commands or (cmd[0] == "ls" and len(cmd) > 1)) and not confirm_command(approval_command, BASE_DIR, search_note):
             return "Пользователь отказал в выполнении команды."
 
         r = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=15, cwd=BASE_DIR)
-        out = r.stdout if r.stdout else r.stderr
+        out = "\n".join(part.rstrip() for part in (r.stdout, r.stderr) if part)
         if len(out) > 2000:
             out = out[:2000] + f"\n...(обрезано, всего {len(out)} символов)"
         if r.returncode == 1 and not out and (cmd[0] == "grep" or cmd[:2] == ["git", "grep"]):
-            return "Совпадений нет."
+            return "Совпадений нет среди проверенных файлов."
         if r.returncode != 0:
-            return f"Ошибка! Код: {r.returncode}: {out.strip()}"
-        return out
+            return f"Ошибка! Код: {r.returncode}: {out.strip() or 'команда не вернула пояснение'}"
+        return out or "Команда завершена без вывода."
     except Exception as e:
         return f"Произошла ошибка: {e}"

@@ -141,17 +141,26 @@ def _tool_namespace(name, arguments, tc_id=None):
     )
 
 
-def _ask_ollama(messages):
-    from ollama import chat
+def _ask_ollama(messages, allow_tools=True):
+    from ollama import Client, ResponseError
 
     t0 = time.perf_counter()
-    resp = chat(
-        model=MODEL,
-        messages=messages,
-        think=False,
-        tools=TOOL_SCHEMAS,
-    )
+    try:
+        resp = Client(timeout=120).chat(
+            model=MODEL,
+            messages=messages,
+            think=False,
+            tools=TOOL_SCHEMAS if allow_tools else None,
+        )
+    except ResponseError as exc:
+        raise RuntimeError(f"Ollama ({MODEL}): {exc}") from exc
     m = resp.message
+    if resp.done_reason == "length":
+        console.print("Ответ обрезан лимитом модели.")
+        if m.tool_calls:
+            raise ValueError("Незавершённый вызов инструмента отменён.")
+    if not m.content and not m.tool_calls:
+        console.print("Провайдер вернул пустой ответ.")
     if m.content:
         console.print(render_answer(m.content))
     show_stats(console, time.perf_counter() - t0, resp.eval_count)
@@ -166,7 +175,7 @@ def _ask_ollama(messages):
     )
 
 
-def _ask_openai_compatible(messages):
+def _ask_openai_compatible(messages, allow_tools=True):
     if not BASE_URL:
         raise RuntimeError(
             "Для KAKAPO_BACKEND=openai укажи KAKAPO_BASE_URL, "
@@ -182,6 +191,8 @@ def _ask_openai_compatible(messages):
         "stream": True,
         "stream_options": {"include_usage": True},
     }
+    if not allow_tools:
+        del kwargs["tools"], kwargs["tool_choice"]
     if MODEL.startswith("openai/gpt-oss"):
         kwargs["reasoning_effort"] = "low"
 
@@ -258,9 +269,16 @@ def _ask_openai_compatible(messages):
         item = tc_map[idx]
         try:
             arguments = json.loads(item["args"] or "{}")
-        except json.JSONDecodeError:
-            arguments = {}
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"Модель передала некорректный JSON для {item['name']}.") from exc
         tcs.append(_tool_namespace(item["name"], arguments, tc_id=item["id"]))
+
+    if finish_reason == "length":
+        console.print("Ответ обрезан лимитом токенов.")
+        if tcs:
+            raise ValueError("Незавершённый вызов инструмента отменён.")
+    elif not tcs and not content_str.strip():
+        console.print("Провайдер вернул пустой ответ.")
 
     assistant_msg = {"role": "assistant", "content": content_str}
     if tcs:
@@ -285,9 +303,9 @@ def _ask_openai_compatible(messages):
     )
 
 
-def ask(messages):
+def ask(messages, allow_tools=True):
     if BACKEND in COMPAT_BACKENDS:
-        return _ask_openai_compatible(messages)
+        return _ask_openai_compatible(messages, allow_tools)
     if BACKEND == "ollama":
-        return _ask_ollama(messages)
+        return _ask_ollama(messages, allow_tools)
     raise RuntimeError(f"Неизвестный KAKAPO_BACKEND: {BACKEND}")
