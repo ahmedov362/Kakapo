@@ -13,6 +13,7 @@
   <meta property="og:type" content="website">
   <link rel="icon" href="kakapo_logo.jpg">
   <link rel="stylesheet" href="style.css">
+  <script src="copy.js" defer></script>
 </head>
 <body>
   <header class="wrap top">
@@ -32,7 +33,7 @@
           <a class="secondary" href="https://github.com/ahmedov362/Kakapo/releases/tag/v2.2.0">Release v2.2.0</a>
         </div>
       </div>
-      <img class="screen" src="kakapo-cli.png" width="1174" height="675" alt="Kakapo chat running in a Linux terminal">
+      <img class="screen hero-screen" src="kakapo-cli.png" width="1174" height="675" alt="Kakapo chat running in a Linux terminal">
     </section>
     <section class="features" aria-label="Features">
       <article><h2>Choose your model</h2><p>Connect Ollama, LM Studio, Groq, OpenRouter, or another OpenAI-compatible endpoint.</p></article>
@@ -43,7 +44,10 @@
       <div>
         <h2 id="report-title">YouTube Analytics from the command line</h2>
         <p>After setting up Google OAuth, run a report for the last 28 days. Choose a period from 1 to 90 days.</p>
-        <pre><code>uv run python yt_analytics.py 28</code></pre>
+        <div class="command">
+          <button type="button" class="copy" data-copy="report-command" aria-label="Copy YouTube Analytics command" hidden>Copy</button>
+          <pre><code id="report-command">uv run python yt_analytics.py 28</code></pre>
+        </div>
         <a href="https://github.com/ahmedov362/Kakapo#youtube-analytics-setup">YouTube OAuth setup</a>
       </div>
       <img class="screen" src="youtube-analytics.png" width="1366" height="769" loading="lazy" alt="Kakapo YouTube Analytics report in the terminal">
@@ -51,14 +55,18 @@
     <section class="install" id="install" aria-labelledby="install-title">
       <h2 id="install-title">Install on Linux</h2>
       <p>The setup script prepares the Python environment and creates the <code>kakapo</code> command. See the README for provider setup and system requirements.</p>
-      <pre><code>git clone https://github.com/ahmedov362/Kakapo.git
+      <div class="command">
+        <button type="button" class="copy" data-copy="install-command" aria-label="Copy installation commands" hidden>Copy</button>
+        <pre><code id="install-command">git clone https://github.com/ahmedov362/Kakapo.git
 cd Kakapo
 bash install.sh</code></pre>
+      </div>
       <div class="actions">
         <a href="https://github.com/ahmedov362/Kakapo#install-and-run">English docs</a>
         <a href="https://github.com/ahmedov362/Kakapo/blob/main/README.ru.md" lang="ru">Документация на русском</a>
       </div>
     </section>
+    <div class="visually-hidden" id="copy-status" role="status"></div>
   </main>
   <footer class="wrap bottom">
     <a href="https://github.com/ahmedov362/Kakapo">Kakapo on GitHub</a>
