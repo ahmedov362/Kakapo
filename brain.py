@@ -7,6 +7,8 @@
 
 import json
 import os
+import math
+import re
 import time
 from types import SimpleNamespace
 
@@ -92,19 +94,22 @@ TOOL_SCHEMAS = [
         "yt_analytics",
         "Читает аналитику авторизованного YouTube-канала. Выбирай отчёт под вопрос пользователя.",
         {
-            "days": {"type": "integer", "description": "Количество полных дней, 1–90, по умолчанию 28"},
+            "days": {"type": "integer", "description": "Количество полных дней от 1, без ограничения 90 дней, по умолчанию 28"},
+            "all_time": {"type": "boolean", "description": "Отчёт за всю историю канала с даты его создания. Не сочетать с датами."},
             "report": {
                 "type": "string",
-                "enum": ["overview", "channel", "top", "traffic", "daily", "compare"],
+                "enum": ["overview", "channel", "top", "traffic", "daily", "compare", "video-compare"],
                 "description": (
                     "overview — полный отчёт, channel — текущие счётчики канала, "
                     "top — топ видео за период, traffic — источники трафика, "
-                    "daily — просмотры и минуты по датам, compare — сравнение источников с предыдущим периодом"
+                    "daily — динамика по дням, compare — источники с прошлым периодом, video-compare — два видео за одинаковые первые дни"
                 ),
             },
             "start_date": {"type": "string", "description": "Дата начала YYYY-MM-DD, включительно, вместе с end_date"},
             "end_date": {"type": "string", "description": "Дата конца YYYY-MM-DD, включительно, не позднее вчера"},
-            "video_id": {"type": "string", "description": "Ссылка YouTube (в том числе Shorts), ID или название своего ролика для отчёта daily"},
+            "video_id": {"type": "string", "description": "Ссылка YouTube, ID или название ролика"},
+            "second_video": {"type": "string", "description": "Второе видео для video-compare"},
+            "show_chart": {"type": "boolean", "description": "Показывать графики аналитики в терминале. Обычно true."},
         },
         [],
     ),
@@ -182,7 +187,9 @@ def _ask_openai_compatible(messages):
 
     t0 = time.perf_counter()
     kwargs["max_tokens"] = 999 if BACKEND == "groq" else 4096
-    for attempt in range(3):
+    attempt = 0
+    waited = 0
+    while True:
         try:
             stream = client.chat.completions.create(**kwargs)
             break
@@ -192,15 +199,31 @@ def _ask_openai_compatible(messages):
                     "role": "user",
                     "content": "Ошибка вызова инструмента: используй ТОЛЬКО точные имена из списка tools."
                 }]
+                attempt += 1
                 continue
             raise
 
-        except (RateLimitError, APITimeoutError):
-            if attempt < 2:
-                print("\n[таймаут/лимит, жду 5 сек...]")
-                time.sleep(5)
-                continue
-            raise
+        except (RateLimitError, APITimeoutError) as exc:
+            delay = 5 * (attempt + 1)
+            hints = []
+            if isinstance(exc, RateLimitError):
+                header = exc.response.headers.get("retry-after", "").strip()
+                if re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", header):
+                    hints.append(float(header))
+                match = re.search(r"try again in ([0-9]+(?:\.[0-9]+)?)s", str(exc), re.I)
+                if match:
+                    hints.append(float(match[1]))
+            if hints:
+                delay = max(1, math.ceil(max(hints)))
+            elif attempt >= 2:
+                raise
+            if waited + delay > 120:
+                print("Лимит автоматического ожидания — 120 секунд.")
+                raise
+            print(f"\n[таймаут/лимит, жду {delay} сек...]", flush=True)
+            time.sleep(delay)
+            waited += delay
+            attempt += 1
     text_parts, tc_map = [], {}
     usage = None
     finish_reason = None

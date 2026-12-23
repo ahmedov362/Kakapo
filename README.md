@@ -80,6 +80,7 @@ For another OpenAI-compatible service, configure `KAKAPO_BACKEND=openai`, `KAKAP
 | --- | --- |
 | `/` or `/help` | Show the command list |
 | `/report [days] [compare]` | Run YouTube Analytics directly. Add `compare` for the previous period. |
+| `/report all` | Report for the full channel history through yesterday |
 | `/new` | Create a chat |
 | `/chats` | Open the saved-chat picker |
 | `/chat <n>` | Switch to chat number `n` |
@@ -90,7 +91,7 @@ Chat files are stored in `out/.chats/`. Prompt-toolkit input history is stored i
 
 ## YouTube Analytics setup
 
-With a model that supports tool calling, ask Kakapo for channel totals, top videos, traffic sources, daily views and watch time, or a comparison with the preceding period. You can give exact dates or ask for the daily trend of a video using its YouTube link, ID, or title. Use `/report` to authorize Google OAuth interactively.
+With a model that supports tool calling, ask Kakapo for channel totals, top videos, traffic sources, daily views and watch time, or a comparison with the preceding period. You can give exact dates or ask for the daily trend of a video using its YouTube link, ID, or title. Two videos can be compared over the same number of first days after publication. Ambiguous title searches display the original YouTube titles and links for you to choose from. Use `/report` to authorize Google OAuth interactively.
 
 Kakapo uses the YouTube Data API v3 and YouTube Analytics API v2.
 
@@ -102,7 +103,7 @@ Kakapo uses the YouTube Data API v3 and YouTube Analytics API v2.
 
 Do not publish or commit `client_secret.json` or `token.json`.
 
-Try `/report 28` or `/report 28 compare` in chat with any backend. Reports cover completed calendar days through yesterday. A comparison uses the preceding period of the same length and saves `out/traffic_comparison.csv` and `out/traffic_comparison.png` when both periods have data.
+Use `/report all` for the full channel history. Try `/report 28` or `/report 28 compare` in chat with any backend. Reports cover completed calendar days through yesterday. A comparison uses the preceding period of the same length and saves `out/traffic_comparison.csv` and `out/traffic_comparison.png` when both periods have data.
 
 Run a report from the project directory:
 
@@ -110,11 +111,26 @@ Run a report from the project directory:
 uv run python yt_analytics.py 28
 ```
 
-The period is 1–90 days (28 by default). When data is available, reports are written to `out/`:
+The period can be any positive number of days (28 by default). Use `--all-time` for the full channel history, or `--from-date` and `--to-date` for a custom range. Reports are written to `out/`:
 
-- `top_videos.csv` — top videos for the selected period;
-- `traffic_sources.csv` — traffic-source data;
-- `traffic_sources.png` — chart of traffic sources.
+- `top_videos.csv` and `top_videos.png` — top videos for the selected period;
+- `traffic_sources.csv` and `traffic_sources.png` — traffic sources;
+- `daily_analytics.csv` and `daily_analytics.png` — daily views and watch time;
+- `traffic_comparison.csv` and `traffic_comparison.png` — traffic sources in two adjacent periods;
+- `video_comparison.csv` and `video_comparison.png` — two videos over equal first days after publication.
+
+For a video report, ask Kakapo to analyse its link since publication. The tool returns the verified title, publication timestamp, period totals and daily data. Current channel counters are lifetime values. Report metrics cover the requested dates through yesterday, subject to API availability. CTR, retention and audience demographics are not collected by the current tool.
+
+Direct CLI examples:
+
+```bash
+uv run python yt_analytics.py --all-time
+uv run python yt_analytics.py --section daily --video VIDEO_ID --all-time
+uv run python yt_analytics.py 7 --section video-compare --video VIDEO_A --video-b VIDEO_B
+uv run python yt_analytics.py --section daily --from-date 2026-11-01 --to-date 2026-11-30
+```
+
+Video comparisons require both videos to have completed the requested number of days. Use day counts for comparisons and either dates or `--all-time` for other reports.
 
 ## Safety and local data
 

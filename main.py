@@ -116,7 +116,7 @@ import brain  # noqa: E402 — provider configuration must be loaded first
 # Ваши команды и описания к ним
 commands = {
     '/help': 'Показать справку',
-    '/report': 'Отчёт YouTube: /report [дни] [compare]',
+    '/report': 'Отчёт YouTube: /report [дни] [compare] или /report all',
     '/new': 'Новый чат',
     '/del': 'Удалить чат (номер)',
     '/chats': 'Список чатов',
@@ -252,8 +252,10 @@ try:
                 compare = bool(args and args[-1] == "compare")
                 if compare:
                     args.pop()
-                if len(args) > 1 or (args and args[0] not in {str(day) for day in range(1, 91)}):
-                    print("Использование: /report [1–90] [compare]")
+                if args == ["all"] and not compare:
+                    args = ["--all-time"]
+                elif len(args) > 1 or (args and not (args[0].isascii() and args[0].isdigit() and args[0].strip("0"))):
+                    print("Использование: /report [число дней] [compare] или /report all")
                     continue
                 command = [sys.executable, str(tools.YT_SCRIPT), *(args or ["28"]), "--show-chart"]
                 if compare:
@@ -303,6 +305,7 @@ try:
             if framed:
                 show_chat_message(q)
             turn = [{"role": "user", "content": q}]
+            selection = None
             for round_num in range(9):
                 reply = brain.ask([*messages, *turn])
                 if not reply.message.tool_calls:
@@ -332,6 +335,13 @@ try:
                             result = tool_fn(**args)
                         except Exception as exc:
                             result = f"Ошибка инструмента: {exc}"
+                    if name == "yt_analytics" and isinstance(result, str):
+                        _, marker, options = ("\n" + result).partition("\nKAKAPO_VIDEO_SELECTION\n")
+                        if marker:
+                            selection = options.strip()
+                            print(selection)
+                            turn.append({"role": "assistant", "content": selection})
+                            break
                     show_tool_result(str(result))
 
                     tm = {"role": "tool", "content": str(result)}
@@ -340,6 +350,8 @@ try:
                     if getattr(call, "id", None):
                         tm["tool_call_id"] = call.id
                     turn.append(tm)
+                if selection is not None:
+                    break
 
             completed = [turn[0]]
             if turn[-1]["role"] == "assistant":

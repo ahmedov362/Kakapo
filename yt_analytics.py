@@ -7,11 +7,13 @@
 - scope youtube.readonly (при первом запуске откроется браузер для подтверждения)
 - включённый VPN до googleapis.com
 
-Аргумент: N — число дней (1-90, по умолчанию 28).
+Аргумент: N — число дней (по умолчанию 28). Для всей истории используй --all-time.
 """
 import argparse
 import re
 import sys
+import unicodedata
+from html import unescape
 from datetime import date, timedelta
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -38,28 +40,41 @@ SCOPES = [
 ]
 
 parser = argparse.ArgumentParser(description="Отчёт YouTube Analytics")
-parser.add_argument("days", nargs="?", type=int, default=28, choices=range(1, 91), metavar="DAYS")
-parser.add_argument("--section", choices=("overview", "channel", "top", "traffic", "daily"), default="overview")
+parser.add_argument("days", nargs="?", type=int, default=28, metavar="DAYS")
+parser.add_argument("--section", choices=("overview", "channel", "top", "traffic", "daily", "video-compare"), default="overview")
 parser.add_argument("--from-date", type=date.fromisoformat)
 parser.add_argument("--to-date", type=date.fromisoformat)
+parser.add_argument("--all-time", action="store_true", help="Вся история канала с даты создания")
 parser.add_argument("--video")
+parser.add_argument("--video-b", help="Второе видео для сравнения по первым дням")
 parser.add_argument("--no-browser", action="store_true", help=argparse.SUPPRESS)
 parser.add_argument("--compare", action="store_true", help="Сравнить с предыдущим периодом")
 parser.add_argument("--show-chart", action="store_true", help="Показать свежий график в терминале")
 args = parser.parse_args()
 
 end_date = date.today() - timedelta(days=1)
+if args.all_time and (args.compare or args.section == "video-compare"):
+    parser.error("Для сравнения укажи число дней.")
+if args.section == "video-compare" and (args.from_date or args.to_date):
+    parser.error("Сравнение роликов использует число дней после публикации.")
+if args.days > end_date.toordinal() // (2 if args.compare else 1):
+    parser.error("Период выходит за допустимые календарные даты.")
+if args.days < 1:
+    parser.error("Число дней должно быть не меньше 1.")
 start_date = end_date - timedelta(days=args.days - 1)
 if args.from_date or args.to_date:
-    if not (args.from_date and args.to_date and 0 <= (args.to_date - args.from_date).days < 90
-            and args.to_date <= end_date):
-        parser.error("Укажи обе даты YYYY-MM-DD, до 90 полных дней по вчера включительно.")
+    if args.all_time or not (args.from_date and args.to_date and args.from_date <= args.to_date
+                             and args.to_date <= end_date):
+        parser.error("Укажи корректные даты YYYY-MM-DD по вчера включительно; --all-time с датами не используется.")
     start_date, end_date = args.from_date, args.to_date
-if args.video and args.section != "daily":
+if args.video_b and args.section != "video-compare":
+    parser.error("--video-b используется с --section video-compare.")
+if args.section == "video-compare" and not (args.video and args.video_b):
+    parser.error("Для video-compare укажи --video и --video-b.")
+if args.video and args.section not in {"daily", "video-compare"}:
     parser.error("Параметр --video используется с --section daily.")
 period_days = (end_date - start_date).days + 1
 start, end = start_date.isoformat(), end_date.isoformat()
-print(f"Период: {start} .. {end}")
 
 creds = None
 if TOKEN.exists():
@@ -82,6 +97,21 @@ if not creds or not creds.valid:
 
 yt = build("youtube", "v3", credentials=creds)
 analytics = build("youtubeAnalytics", "v2", credentials=creds)
+
+if args.all_time and not args.video:
+    channel = yt.channels().list(part="snippet", mine=True).execute().get("items", [])
+    if not channel:
+        parser.exit(2, "Не удалось определить дату создания канала.\n")
+    created = channel[0].get("snippet", {}).get("publishedAt", "")[:10]
+    try:
+        start_date = date.fromisoformat(created)
+    except ValueError:
+        parser.exit(2, "YouTube не вернул корректную дату создания канала.\n")
+    start, end = start_date.isoformat(), end_date.isoformat()
+    period_days = (end_date - start_date).days + 1
+    print(f"Период: {start} .. {end} (вся история канала)")
+elif not args.all_time:
+    print(f"Период: {start} .. {end}")
 
 if args.section in {"overview", "channel"}:
     # ============ 1. КАНАЛ ============
@@ -120,10 +150,21 @@ if args.section in {"overview", "top"}:
             d = det_map.get(vid, {})
             title = d.get("snippet", {}).get("title", vid)
             total_views = d.get("statistics", {}).get("viewCount", "?")
-            print(f"- {title[:70]}")
+            print(f"- {title}")
             print(f"    за период: {int(r['views'])} пр. | {int(r['estimatedMinutesWatched'])} мин | среднее {int(r['averageViewDuration'])}с | всего: {total_views} | https://youtu.be/{vid}")
         dfv.to_csv(HERE / "top_videos.csv", index=False)
         print(f"Топ сохранён: {HERE / 'top_videos.csv'}")
+        titles = [det_map.get(str(video_id), {}).get("snippet", {}).get("title", str(video_id))[:42]
+                  for video_id in dfv["video"]]
+        plt.figure(figsize=(9, max(4, len(dfv) * 0.45)))
+        plt.barh(titles[::-1], dfv["views"][::-1])
+        plt.xlabel("Просмотры")
+        plt.title(f"Топ видео: {start} .. {end}")
+        top_chart = HERE / "top_videos.png"
+        plt.tight_layout()
+        plt.savefig(top_chart)
+        plt.close()
+        print(f"График: {top_chart}")
     else:
         print("Просмотров за период нет (или данные ещё не выгрузились, до 72ч).")
 
@@ -134,7 +175,10 @@ def resolve_video(reference: str) -> str | None:
         return reference
 
     link = reference if "://" in reference else "https://" + reference
-    url = urlsplit(link)
+    try:
+        url = urlsplit(link)
+    except ValueError:
+        url = urlsplit("")
     host = url.hostname
     parts = url.path.strip("/").split("/")
     if host in {"youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"}:
@@ -153,31 +197,138 @@ def resolve_video(reference: str) -> str | None:
         print("Нужна ссылка на видео YouTube, ID или название ролика.")
         return None
 
+    def normalize_title(value: str) -> str:
+        value = unicodedata.normalize("NFKC", value).casefold().replace("ё", "е")
+        return " ".join(re.findall(r"[\w]+", value, flags=re.UNICODE))
+
+    query = normalize_title(reference)
     response = yt.search().list(
-        part="snippet", forMine=True, type="video", q=reference, maxResults=5,
+        part="snippet", forMine=True, type="video", q=reference, maxResults=25,
     ).execute()
-    videos = {
-        item["id"]["videoId"]: item["snippet"]["title"]
-        for item in response.get("items", []) if item["id"].get("videoId")
-    }
-    if len(videos) == 1 and not response.get("nextPageToken"):
-        video_id, title = next(iter(videos.items()))
+    candidates = []
+    for item in response.get("items", []):
+        video_id = item.get("id", {}).get("videoId")
+        title = unescape(item.get("snippet", {}).get("title", ""))
+        if not video_id or not title:
+            continue
+        normalized_title = normalize_title(title)
+        candidates.append((normalized_title, video_id, title))
+
+    exact = [candidate for candidate in candidates if query and candidate[0] == query]
+    if len(exact) == 1:
+        _, video_id, title = exact[0]
         print(f"Видео: {title} — https://youtu.be/{video_id}")
         return video_id
-    if videos:
-        print("Найдено несколько видео. Уточни, какой ролик нужен:")
-        for video_id, title in videos.items():
-            print(f"- {title} — https://youtu.be/{video_id}")
+    if candidates:
+        print("KAKAPO_VIDEO_SELECTION")
+        print("Не выбрал ролик: точного совпадения названия нет или оно неоднозначно. Выбери ссылку:")
+        for index, (_, video_id, title) in enumerate((exact or candidates)[:8], 1):
+            print(f"{index}. {title} — https://youtu.be/{video_id}")
     else:
+        print("KAKAPO_VIDEO_SELECTION")
         print("На подключённом канале ничего не найдено. Уточни название или пришли ссылку.")
     return None
 
+
+if args.section == "video-compare":
+    video_a = resolve_video(args.video)
+    if video_a is None:
+        sys.exit(0)
+    video_b = resolve_video(args.video_b)
+    if not video_a or not video_b:
+        sys.exit(0)
+    if video_a == video_b:
+        parser.error("Для сравнения нужны два разных видео.")
+    details = yt.videos().list(part="snippet", id=f"{video_a},{video_b}").execute()
+    published = {item["id"]: date.fromisoformat(item["snippet"]["publishedAt"][:10])
+                 for item in details.get("items", [])}
+    if video_a not in published or video_b not in published:
+        parser.exit(2, "Не удалось получить дату публикации обоих видео.\n")
+    latest_day = date.today() - timedelta(days=1)
+    first_days = {video_a: published[video_a], video_b: published[video_b]}
+    final_days = {video_id: first_day + timedelta(days=args.days - 1)
+                  for video_id, first_day in first_days.items()}
+    if any(final_day > latest_day for final_day in final_days.values()):
+        parser.exit(2, "Оба видео ещё не набрали указанный период полных дней.\n")
+    compare_days = []
+    for video_id in (video_a, video_b):
+        first_day, final_day = first_days[video_id], final_days[video_id]
+        print(f"{video_id}: {first_day} .. {final_day}")
+        response = analytics.reports().query(
+            ids="channel==MINE", startDate=first_day.isoformat(), endDate=final_day.isoformat(),
+            metrics="views,estimatedMinutesWatched", dimensions="day",
+            filters=f"video=={video_id}", sort="day",
+        ).execute()
+        rows = response.get("rows", [])
+        by_day = {row[0]: (int(row[1]), int(row[2])) for row in rows}
+        compare_days.append(by_day)
+    frame = pd.DataFrame({
+        "day_after_publish": range(1, args.days + 1),
+        "video_a_views": [compare_days[0].get(
+            (first_days[video_a] + timedelta(days=offset)).isoformat(), (0, 0),
+        )[0] for offset in range(args.days)],
+        "video_b_views": [compare_days[1].get(
+            (first_days[video_b] + timedelta(days=offset)).isoformat(), (0, 0),
+        )[0] for offset in range(args.days)],
+        "video_a_minutes": [compare_days[0].get(
+            (first_days[video_a] + timedelta(days=offset)).isoformat(), (0, 0),
+        )[1] for offset in range(args.days)],
+        "video_b_minutes": [compare_days[1].get(
+            (first_days[video_b] + timedelta(days=offset)).isoformat(), (0, 0),
+        )[1] for offset in range(args.days)],
+    })
+    names = {item["id"]: item["snippet"]["title"] for item in details.get("items", [])}
+    frame.to_csv(HERE / "video_comparison.csv", index=False)
+    for video_id, column in ((video_a, "video_a"), (video_b, "video_b")):
+        views = int(frame[f"{column}_views"].sum())
+        minutes = int(frame[f"{column}_minutes"].sum())
+        print(f"{names[video_id]} — {views} просмотров, {minutes} минут просмотра")
+    chart = frame.set_index("day_after_publish")[["video_a_views", "video_b_views"]].plot(
+        figsize=(9, 5), xlabel="День после публикации", ylabel="Просмотры",
+        title="Одинаковое число первых дней после публикации",
+    )
+    chart.legend([names[video_a], names[video_b]])
+    plt.tight_layout()
+    plt.savefig(HERE / "video_comparison.png")
+    plt.close()
+    print(f"Сравнение CSV: {HERE / 'video_comparison.csv'}")
+    print(f"График: {HERE / 'video_comparison.png'}")
+    if args.show_chart:
+        from tools import show_any_image
+        print(show_any_image(HERE / "video_comparison.png"))
+    sys.exit(0)
 
 if args.section == "daily":
     video_id = resolve_video(args.video) if args.video else None
     if args.video and video_id is None:
         sys.exit(0)
+    if video_id:
+        details = yt.videos().list(part="snippet", id=video_id).execute().get("items", [])
+        if not details:
+            print("YouTube не вернул данные этого видео.")
+            sys.exit(0)
+        snippet = details[0]["snippet"]
+        title = snippet["title"]
+        published = snippet["publishedAt"]
+        print(f"Опубликовано (YouTube): {published}")
+        if args.all_time:
+            start = published[:10]
+            print(f"Период для видео: {start} .. {end}")
+            if start > end:
+                print("После публикации ещё нет полных дней.")
+                sys.exit(0)
+        print(f"Подтверждённое видео: {title} — https://youtu.be/{video_id}")
     filters = {"filters": f"video=={video_id}"} if video_id else {}
+    if video_id:
+        totals = analytics.reports().query(
+            ids="channel==MINE", startDate=start, endDate=end,
+            metrics="views,estimatedMinutesWatched", **filters,
+        ).execute().get("rows", [])
+        if totals:
+            views, minutes = totals[0]
+            print(f"Итого за {start} .. {end}: {views} просмотров, {minutes} минут просмотра.")
+        else:
+            print("API не вернул итог за период.")
     response = analytics.reports().query(
         ids="channel==MINE", startDate=start, endDate=end,
         metrics="views,estimatedMinutesWatched", dimensions="day", sort="day", **filters,
@@ -188,6 +339,21 @@ if args.section == "daily":
         print(f"{day},{views},{minutes}")
     if not rows:
         print("API не вернул данные за период.")
+    else:
+        daily = pd.DataFrame(rows, columns=["day", "views", "estimatedMinutesWatched"])
+        daily.to_csv(HERE / "daily_analytics.csv", index=False)
+        daily_chart = daily.set_index("day")["views"].plot(
+            figsize=(9, 5), xlabel="Дата", ylabel="Просмотры", title=f"Просмотры по дням: {start} .. {end}",
+        )
+        plt.tight_layout()
+        daily_path = HERE / "daily_analytics.png"
+        plt.savefig(daily_path)
+        plt.close()
+        print(f"Таблица: {HERE / 'daily_analytics.csv'}")
+        print(f"График: {daily_path}")
+        if args.show_chart:
+            from tools import show_any_image
+            print(show_any_image(daily_path))
 
 if args.section not in {"overview", "traffic"}:
     sys.exit(0)

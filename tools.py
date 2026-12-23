@@ -1,5 +1,6 @@
 import io
 import shlex
+import re
 import shutil
 import subprocess
 import sys
@@ -105,13 +106,18 @@ def yt_analytics(
     start_date: str | None = None,
     end_date: str | None = None,
     video_id: str | None = None,
+    second_video: str | None = None,
+    show_chart: bool = True,
+    all_time: bool = False,
 ) -> str:
     """Возвращает отчёт YouTube Analytics для анализа моделью."""
-    sections = {"overview", "channel", "top", "traffic", "daily", "compare"}
+    sections = {"overview", "channel", "top", "traffic", "daily", "compare", "video-compare"}
+    if report == "overview" and video_id:
+        report = "video-compare" if second_video else "daily"
     if report not in sections:
-        return "Выбери отчёт: overview, channel, top, traffic, daily или compare."
-    if not isinstance(days, int) or not 1 <= days <= 90:
-        return "Укажи целое число дней от 1 до 90."
+        return "Выбери отчёт: overview, channel, top, traffic, daily, compare или video-compare."
+    if not isinstance(days, int) or days < 1:
+        return "Укажи целое число дней не меньше 1."
     if bool(start_date) != bool(end_date):
         return "Укажи обе даты в формате YYYY-MM-DD."
     cmd = [sys.executable, str(YT_SCRIPT), str(days), "--no-browser", "--section",
@@ -120,8 +126,16 @@ def yt_analytics(
         cmd.append("--compare")
     if start_date and end_date:
         cmd.extend(["--from-date=" + start_date, "--to-date=" + end_date])
+    if all_time:
+        if start_date or end_date:
+            return "Для всей истории не указывай start_date и end_date."
+        cmd.append("--all-time")
     if video_id:
         cmd.append("--video=" + video_id)
+    if second_video:
+        if report != "video-compare":
+            return "Для второго видео выбери отчёт video-compare."
+        cmd.extend(["--video-b=" + second_video])
     try:
         result = subprocess.run(cmd, capture_output=True, text=True, timeout=90)
         if result.returncode:
@@ -130,7 +144,14 @@ def yt_analytics(
             if result.returncode == 2:
                 return result.stderr.splitlines()[-1] if result.stderr else "Проверь параметры отчёта."
             return f"YouTube Analytics не смог собрать отчёт (код {result.returncode})."
-        return result.stdout.strip()
+        output = result.stdout.strip()
+        if show_chart and sys.stdout.isatty():
+            chart_paths = re.findall(r"^График: (.+)$", output, flags=re.MULTILINE)
+            for chart_path in chart_paths:
+                display_result = show_any_image(chart_path, width=55)
+                if display_result != "Картинка успешно выведена":
+                    output += f"\n{display_result}"
+        return output
     except subprocess.TimeoutExpired:
         return "YouTube API не ответил за 90 секунд."
 
