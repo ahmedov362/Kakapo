@@ -33,7 +33,7 @@ p { color: var(--muted); }
 .actions { flex-wrap: wrap; margin-top: 1.5rem; }
 .button { background: var(--accent); color: var(--bg); padding: .65rem 1rem; border-radius: .45rem; text-decoration: none; font-weight: 750; }
 .screen { width: 100%; height: auto; display: block; border: 1px solid var(--line); border-radius: .75rem; }
-.features { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+.features { margin-top: 1rem; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
 .features article, .install { background: var(--panel); border: 1px solid var(--line); border-radius: .75rem; padding: clamp(1rem, 3vw, 2rem); }
 .features p { margin-bottom: 0; }
 .report { margin-block: clamp(3rem, 8vw, 6rem); }
@@ -69,9 +69,10 @@ a:focus-visible, .copy:focus-visible { outline: 2px solid var(--accent); outline
 
 @media (prefers-reduced-motion: no-preference) {
   html { scroll-behavior: smooth; }
-  .hero-screen { animation: screen-float 2.4s ease-in-out 2; }
+  .hero-screen { animation: screen-float 2.4s ease-in-out 2; transition: transform .3s ease; }
+  .hero-screen:hover { transform: translateY(-12px); }
 }
 
 @keyframes screen-float {
-  50% { transform: translateY(-7px); }
+  50% { transform: translateY(-16px); }
 }
