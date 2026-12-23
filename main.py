@@ -3,6 +3,7 @@ import json
 import os
 import shlex
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -115,6 +116,7 @@ import brain  # noqa: E402 — provider configuration must be loaded first
 # Ваши команды и описания к ним
 commands = {
     '/help': 'Показать справку',
+    '/report': 'Отчёт YouTube: /report [дни] [compare]',
     '/new': 'Новый чат',
     '/del': 'Удалить чат (номер)',
     '/chats': 'Список чатов',
@@ -159,7 +161,11 @@ session = PromptSession(
     erase_when_done=True,
     style=CHAT_STYLE,
     placeholder=[("class:placeholder", "Сообщение для Kakapo")],
-    bottom_toolbar=lambda: f" Чат {chat_file.stem.removeprefix('chat_')} · {brain.MODEL} · /help ",
+    bottom_toolbar=lambda: (
+        " " + " · ".join(commands) + " "
+        if session.default_buffer.text == "/"
+        else f" Чат {chat_file.stem.removeprefix('chat_')} · {brain.MODEL} · /help "
+    ),
 )
 
 
@@ -235,11 +241,29 @@ try:
                 continue
             elif q == "/exit":
                 break
-            elif q == "/help":
+            elif q in {"/", "/help"}:
                 print("\nДоступные команды:")
                 for cmd, desc in commands.items():
                     print(f"  {cmd:<8} — {desc}")
                 print()
+                continue
+            elif q.split(maxsplit=1)[0] == "/report":
+                args = q.split()[1:]
+                compare = bool(args and args[-1] == "compare")
+                if compare:
+                    args.pop()
+                if len(args) > 1 or (args and args[0] not in {str(day) for day in range(1, 91)}):
+                    print("Использование: /report [1–90] [compare]")
+                    continue
+                command = [sys.executable, str(tools.YT_SCRIPT), *(args or ["28"]), "--show-chart"]
+                if compare:
+                    command.append("--compare")
+                try:
+                    result = subprocess.run(command, cwd=tools.BASE_DIR, timeout=180)
+                    if result.returncode:
+                        print(f"Не удалось собрать отчёт (код {result.returncode}).")
+                except subprocess.TimeoutExpired:
+                    print("YouTube Analytics не завершил отчёт за 180 секунд.")
                 continue
             elif q == "/new":
                 ids = (p.stem.removeprefix("chat_") for p in CHATS_DIR.glob("chat_*.json"))

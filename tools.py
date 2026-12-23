@@ -99,25 +99,40 @@ def read_file(path):
     except (OSError, RuntimeError) as e:
         return f"Ошибка пути: {e}"
 
-def yt_analytics(days: int = 28):
-    """
-    Отчёт по источникам трафика моего YouTube-канала за последние
-    N дней (1–90, по умолчанию 28).Нужен VPN. Вызов без параметров обычно не нужен
-    """
-    days = max(1, min(90, int(days)))
-    cmd = [
-    sys.executable,
-    str(YT_SCRIPT),
-    str(days),
-    ]
+def yt_analytics(
+    days: int = 28,
+    report: str = "overview",
+    start_date: str | None = None,
+    end_date: str | None = None,
+    video_id: str | None = None,
+) -> str:
+    """Возвращает отчёт YouTube Analytics для анализа моделью."""
+    sections = {"overview", "channel", "top", "traffic", "daily", "compare"}
+    if report not in sections:
+        return "Выбери отчёт: overview, channel, top, traffic, daily или compare."
+    if not isinstance(days, int) or not 1 <= days <= 90:
+        return "Укажи целое число дней от 1 до 90."
+    if bool(start_date) != bool(end_date):
+        return "Укажи обе даты в формате YYYY-MM-DD."
+    cmd = [sys.executable, str(YT_SCRIPT), str(days), "--no-browser", "--section",
+           "traffic" if report == "compare" else report]
+    if report == "compare":
+        cmd.append("--compare")
+    if start_date and end_date:
+        cmd.extend(["--from-date=" + start_date, "--to-date=" + end_date])
+    if video_id:
+        cmd.append("--video=" + video_id)
     try:
         result = subprocess.run(cmd, capture_output=True, text=True, timeout=90)
-        out = (result.stdout or "") + (("\n" + result.stderr) if result.stderr else "")
         if result.returncode:
-            out = f"Код {result.returncode}:\n" + out
-        return out[:3000]
+            if "Настрой OAuth" in result.stderr:
+                return result.stderr.strip()
+            if result.returncode == 2:
+                return result.stderr.splitlines()[-1] if result.stderr else "Проверь параметры отчёта."
+            return f"YouTube Analytics не смог собрать отчёт (код {result.returncode})."
+        return result.stdout.strip()
     except subprocess.TimeoutExpired:
-        return "YouTube API долго не отвечает (проверь VPN)"
+        return "YouTube API не ответил за 90 секунд."
 
 
 def write_file(path: str, content: str, mode: Literal["w", "a"] = "w") -> str:

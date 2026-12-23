@@ -78,7 +78,8 @@ For another OpenAI-compatible service, configure `KAKAPO_BACKEND=openai`, `KAKAP
 
 | Command | Action |
 | --- | --- |
-| `/help` | Show help |
+| `/` or `/help` | Show the command list |
+| `/report [days] [compare]` | Run YouTube Analytics directly. Add `compare` for the previous period. |
 | `/new` | Create a chat |
 | `/chats` | Open the saved-chat picker |
 | `/chat <n>` | Switch to chat number `n` |
@@ -89,7 +90,7 @@ Chat files are stored in `out/.chats/`. Prompt-toolkit input history is stored i
 
 ## YouTube Analytics setup
 
-In-chat YouTube reports and image display are available with OpenAI-compatible backends. The native Ollama backend exposes file and shell tools. The report command below works independently of the chat backend.
+With a model that supports tool calling, ask Kakapo for channel totals, top videos, traffic sources, daily views and watch time, or a comparison with the preceding period. You can give exact dates or ask for the daily trend of a video using its YouTube link, ID, or title. Use `/report` to authorize Google OAuth interactively.
 
 Kakapo uses the YouTube Data API v3 and YouTube Analytics API v2.
 
@@ -100,6 +101,8 @@ Kakapo uses the YouTube Data API v3 and YouTube Analytics API v2.
 5. On the first report request, authorize Kakapo in the browser. The OAuth token is saved as `out/token.json`.
 
 Do not publish or commit `client_secret.json` or `token.json`.
+
+Try `/report 28` or `/report 28 compare` in chat with any backend. Reports cover completed calendar days through yesterday. A comparison uses the preceding period of the same length and saves `out/traffic_comparison.csv` and `out/traffic_comparison.png` when both periods have data.
 
 Run a report from the project directory:
 

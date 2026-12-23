@@ -14,7 +14,6 @@ from openai import APITimeoutError, BadRequestError, OpenAI, RateLimitError
 from rich.console import Console
 from rich.live import Live
 
-import tools
 from tui import render_answer, show_stats
 
 console = Console()
@@ -91,10 +90,22 @@ TOOL_SCHEMAS = [
     ),
     _fn(
         "yt_analytics",
-        "Свежий отчёт по источникам трафика моего YouTube-канала за последние N дней "
-        "(int, 1-90, по умолчанию 28): таблица просмотров и минут по источникам трафика, "
-        "обновляет traffic_sources.csv и traffic_sources.png в папке out/. Нужен включённый VPN.",
-        {"days": {"type": "integer", "description": "число дней, 1-90", "default": 28}},
+        "Читает аналитику авторизованного YouTube-канала. Выбирай отчёт под вопрос пользователя.",
+        {
+            "days": {"type": "integer", "description": "Количество полных дней, 1–90, по умолчанию 28"},
+            "report": {
+                "type": "string",
+                "enum": ["overview", "channel", "top", "traffic", "daily", "compare"],
+                "description": (
+                    "overview — полный отчёт, channel — текущие счётчики канала, "
+                    "top — топ видео за период, traffic — источники трафика, "
+                    "daily — просмотры и минуты по датам, compare — сравнение источников с предыдущим периодом"
+                ),
+            },
+            "start_date": {"type": "string", "description": "Дата начала YYYY-MM-DD, включительно, вместе с end_date"},
+            "end_date": {"type": "string", "description": "Дата конца YYYY-MM-DD, включительно, не позднее вчера"},
+            "video_id": {"type": "string", "description": "Ссылка YouTube (в том числе Shorts), ID или название своего ролика для отчёта daily"},
+        },
         [],
     ),
     _fn(
@@ -133,7 +144,7 @@ def _ask_ollama(messages):
         model=MODEL,
         messages=messages,
         think=False,
-        tools=[tools.read_file, tools.write_file, tools.shell],
+        tools=TOOL_SCHEMAS,
     )
     m = resp.message
     if m.content:
