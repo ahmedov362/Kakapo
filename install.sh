@@ -44,6 +44,8 @@ if ! command -v magick >/dev/null 2>&1 &&
   install_imagemagick
 fi
 
+export PATH="$BIN_DIR:$PATH"
+
 if ! command -v uv >/dev/null 2>&1; then
   command -v curl >/dev/null 2>&1 || {
     echo "Для установки uv нужен curl." >&2
@@ -52,7 +54,6 @@ if ! command -v uv >/dev/null 2>&1; then
   curl -LsSf https://astral.sh/uv/install.sh | sh
 fi
 
-export PATH="$BIN_DIR:$PATH"
 UV_BIN="$(command -v uv)"
 
 echo "Выбор провайдера"
@@ -93,7 +94,7 @@ if [[ "$KAKAPO_BACKEND" == "ollama" ]]; then
 
   command -v systemctl >/dev/null 2>&1 || {
     echo "Автоматический запуск Ollama требует systemd." >&2
-    echo "Без systemd запусти 'ollama serve' вручную." >&2
+    echo "Без systemd используй ручной запуск из README." >&2
     exit 1
   }
 

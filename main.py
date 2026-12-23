@@ -85,7 +85,9 @@ if os.environ.get("KAKAPO_SETUP_REQUIRED") == "1" or not os.environ.get("KAKAPO_
         custom_url = input(f"Base URL [{default_url}]: ").strip()
         base_url = custom_url or default_url
     api_key = ""
-    if backend in {"groq", "openrouter", "openai"}:
+    if backend == "openai":
+        api_key = getpass.getpass("API-ключ (Enter, если сервер работает без ключа): ").strip()
+    elif backend in {"groq", "openrouter"}:
         api_key = getpass.getpass("API-ключ: ").strip()
         if not api_key:
             raise SystemExit("Для выбранного провайдера нужен API-ключ.")
@@ -162,7 +164,7 @@ session = PromptSession(
 
 
 backend = brain.BACKEND
-if backend in {"groq", "openrouter", "openai", "openai-compatible"}:
+if backend in {"groq", "openrouter"}:
     key_session = PromptSession(history=DummyHistory())
     api_key = (os.environ.get("KAKAPO_API_KEY") or os.environ.get("GROQ_API_KEY", "")).strip()
 

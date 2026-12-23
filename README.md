@@ -24,14 +24,13 @@ Kakapo is an open-source AI agent for the Linux terminal. Chat with local models
 
 https://github.com/user-attachments/assets/67167172-ce65-4b2a-8f9a-3b398cc82913
 
-
 ## Features
 
 - **Model providers:** Ollama, LM Studio, Groq, OpenRouter, and other OpenAI-compatible endpoints.
 - **Terminal chat:** saved chats and slash commands: `/help`, `/new`, `/chats`, `/chat <n>`, and `/del <n>`.
 - **Agent tools:** read files, write files only inside `out/`, run shell commands, and request YouTube Analytics. Commands outside the safe allowlist require confirmation; some dangerous commands are blocked.
 - **YouTube Analytics:** retrieve channel statistics, top videos, and traffic sources through YouTube Data API v3 and YouTube Analytics API v2. Generate CSV reports and a traffic-source chart.
-- **Terminal images:** display PNG, JPG, SVG, WEBP, and other supported formats in compatible terminals such as Kitty or WezTerm.
+- **Terminal images:** display PNG, JPG, SVG, WEBP, and other supported formats in terminals detected as supporting native graphics. Otherwise Kakapo reports the file path.
 
 ## Requirements
 
@@ -68,6 +67,10 @@ After setup, launch with:
 
 If `~/.local/bin` is in your `PATH`, you can run `kakapo` directly.
 
+### Manual launch
+
+With ImageMagick and `uv` available, run `uv sync` followed by `uv run python main.py` from the project directory. On a fresh configuration, Kakapo opens the provider setup menu. For Ollama without systemd, start `ollama serve` and run `ollama pull qwen3:8b` separately before launching Kakapo.
+
 ## Providers and current model defaults
 
 | Provider | Model used by the installer/default configuration |
@@ -85,7 +88,7 @@ For another OpenAI-compatible service, configure `KAKAPO_BACKEND=openai`, `KAKAP
 | --- | --- |
 | `/help` | Show help |
 | `/new` | Create a chat |
-| `/chats` | List saved chats |
+| `/chats` | Open the saved-chat picker |
 | `/chat <n>` | Switch to chat number `n` |
 | `/del <n>` | Delete chat number `n` |
 | `/exit` or `Ctrl+C` | Exit |
@@ -93,6 +96,8 @@ For another OpenAI-compatible service, configure `KAKAPO_BACKEND=openai`, `KAKAP
 Chat files are stored in `out/.chats/`. Prompt-toolkit input history is stored in `.kakapo_history` in the current working directory.
 
 ## YouTube Analytics setup
+
+In-chat YouTube reports and image display are available with OpenAI-compatible backends. The native Ollama backend exposes file and shell tools. The report command below works independently of the chat backend.
 
 Kakapo uses the YouTube Data API v3 and YouTube Analytics API v2.
 
@@ -120,7 +125,6 @@ The period is 1–90 days (28 by default). When data is available, reports are w
 
 - Create an optional `profile.txt` beside `main.py` to personalize responses. Kakapo includes its contents in the system message sent to the selected provider. Keep the profile limited to information you are comfortable sharing with that provider.
 - Kakapo keeps up to six recent text messages per chat in `out/.chats/`, including the final response. The latest request is also saved in `out/.sessions/current.json`.
-
 - The `write_file` tool only writes inside `out/`.
 - The `read_file` tool blocks filenames containing terms such as `secret`, `token`, `password`, `.env`, or `.gitignore`.
 - Only a small set of shell commands runs without confirmation. For other commands, the confirmation prompt shows the executable, arguments, and working directory. Use the arrow keys to select **Run once**, then press Enter. **Cancel** is selected by default, and Esc closes the menu. Some commands and flags are blocked. Shell pipelines and redirection are not supported.
