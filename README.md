@@ -16,6 +16,8 @@ Kakapo is an open-source AI agent for the Linux terminal. Chat with local models
 
 ![Kakapo terminal interface](docs/kakapo-cli.png)
 
+Use `./install.sh --no-run` to install without opening the chat. Running the installer again preserves the saved provider and key. `uv sync` can download Python 3.14. Use `kakapo --version` to check the version. Alt+Enter inserts a newline. Reports with the same name replace the previous CSV and PNG. Run `python sessions_update.py status` to view local session status.
+
 ## Features
 
 - **Model providers:** Ollama, LM Studio, Groq, OpenRouter, and other OpenAI-compatible endpoints.

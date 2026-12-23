@@ -8,6 +8,11 @@ BIN_DIR="$HOME/.local/bin"
 LAUNCHER="$BIN_DIR/kakapo"
 OLLAMA_MODEL="qwen3:8b"
 
+case "${1:-}" in
+  ""|--no-run) ;;
+  *) echo "Использование: ./install.sh [--no-run]"; exit 2 ;;
+esac
+
 as_root() {
   if [[ "$EUID" -eq 0 ]]; then
     "$@"
@@ -56,68 +61,72 @@ fi
 
 UV_BIN="$(command -v uv)"
 
-echo "Выбор провайдера"
-echo "1. Ollama (локально, модель $OLLAMA_MODEL)"
-echo "2. Groq"
-
-while true; do
-  read -rp "Выбор: " CHOICE
-
-  case "$CHOICE" in
-  1)
-    KAKAPO_BACKEND=ollama
-    break
-    ;;
-  2)
-    KAKAPO_BACKEND=groq
-    break
-    ;;
-  *)
-    echo "Можно ввести только 1 или 2."
-    ;;
-  esac
-done
-
-if [[ "$KAKAPO_BACKEND" == "ollama" ]]; then
-  if ! command -v ollama >/dev/null 2>&1; then
-    command -v curl >/dev/null 2>&1 || {
-      echo "Для установки Ollama нужен curl." >&2
-      exit 1
-    }
-    curl -fsSL https://ollama.com/install.sh | sh
-  fi
-
-  command -v ollama >/dev/null 2>&1 || {
-    echo "Ollama не установилась." >&2
-    exit 1
-  }
-
-  command -v systemctl >/dev/null 2>&1 || {
-    echo "Автоматический запуск Ollama требует systemd." >&2
-    echo "Без systemd используй ручной запуск из README." >&2
-    exit 1
-  }
-
-  as_root systemctl enable --now ollama
-  ollama pull "$OLLAMA_MODEL"
-fi
-
-mkdir -p "$CONFIG_DIR" "$BIN_DIR"
-chmod 700 "$CONFIG_DIR"
-umask 077
-
-if [[ "$KAKAPO_BACKEND" == "ollama" ]]; then
-  printf 'export KAKAPO_BACKEND=%q\nexport KAKAPO_MODEL=%q\n' \
-    "$KAKAPO_BACKEND" "$OLLAMA_MODEL" >"$CONFIG_FILE"
-else
-  printf 'export KAKAPO_BACKEND=%q\n' \
-    "$KAKAPO_BACKEND" >"$CONFIG_FILE"
-fi
-
-chmod 600 "$CONFIG_FILE"
-
 cd "$PROJECT_DIR"
 "$UV_BIN" sync
+if [[ -f "$CONFIG_FILE" ]]; then
+  echo "Использую сохранённые настройки $CONFIG_FILE"
+else
+  echo "Выбор провайдера"
+  echo "1. Ollama (локально, модель $OLLAMA_MODEL)"
+  echo "2. Groq"
+
+  while true; do
+    read -rp "Выбор: " CHOICE
+
+    case "$CHOICE" in
+    1)
+      KAKAPO_BACKEND=ollama
+      break
+      ;;
+    2)
+      KAKAPO_BACKEND=groq
+      break
+      ;;
+    *)
+      echo "Можно ввести только 1 или 2."
+      ;;
+    esac
+  done
+
+  if [[ "$KAKAPO_BACKEND" == "ollama" ]]; then
+    if ! command -v ollama >/dev/null 2>&1; then
+      command -v curl >/dev/null 2>&1 || {
+        echo "Для установки Ollama нужен curl." >&2
+        exit 1
+      }
+      curl -fsSL https://ollama.com/install.sh | sh
+    fi
+
+    command -v ollama >/dev/null 2>&1 || {
+      echo "Ollama не установилась." >&2
+      exit 1
+    }
+
+    command -v systemctl >/dev/null 2>&1 || {
+      echo "Автоматический запуск Ollama требует systemd." >&2
+      echo "Без systemd используй ручной запуск из README." >&2
+      exit 1
+    }
+
+    as_root systemctl enable --now ollama
+    ollama pull "$OLLAMA_MODEL"
+  fi
+
+  mkdir -p "$CONFIG_DIR" "$BIN_DIR"
+  chmod 700 "$CONFIG_DIR"
+  umask 077
+
+  if [[ "$KAKAPO_BACKEND" == "ollama" ]]; then
+    printf 'export KAKAPO_BACKEND=%q\nexport KAKAPO_MODEL=%q\n' \
+      "$KAKAPO_BACKEND" "$OLLAMA_MODEL" >"$CONFIG_FILE"
+  else
+    printf 'export KAKAPO_BACKEND=%q\n' \
+      "$KAKAPO_BACKEND" >"$CONFIG_FILE"
+  fi
+
+  chmod 600 "$CONFIG_FILE"
+fi
+mkdir -p "$BIN_DIR"
 
 {
   printf '%s\n' '#!/usr/bin/env bash' 'set -euo pipefail'
@@ -128,5 +137,5 @@ cd "$PROJECT_DIR"
 
 chmod 700 "$LAUNCHER"
 
-echo "Установка завершена. Запуск Kakapo..."
-"$LAUNCHER"
+echo "Запуск: $LAUNCHER"
+if [[ "${1:-}" != --no-run ]]; then "$LAUNCHER"; fi

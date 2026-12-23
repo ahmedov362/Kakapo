@@ -100,7 +100,7 @@ def show_banner(backend: str, model: str) -> None:
         sys.stdout.flush()
     details = Text.assemble(
         (backend, "green"), " · ", (model, "bold"), "\n",
-        ("Рабочая папка: ", "dim"), str(Path.cwd()), "\n",
+        ("Рабочая папка: ", "dim"), str(Path(__file__).resolve().parent), "\n",
         ("/help", "bold green"), " — команды чата",
     )
     # The panel uses two border columns and one padding column on each side.
