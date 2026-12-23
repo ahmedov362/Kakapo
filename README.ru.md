@@ -16,10 +16,6 @@
 
 ![Интерфейс Kakapo в терминале](docs/kakapo-cli.png)
 
-### Пример YouTube Analytics
-
-![Отчёт YouTube Analytics в Kakapo](docs/youtube-analytics.png)
-
 ## Возможности
 
 - **Модели:** Ollama, LM Studio, Groq, OpenRouter и другие OpenAI-совместимые серверы.
