@@ -20,10 +20,6 @@ Kakapo is an open-source AI agent for the Linux terminal. Chat with local models
 
 ![YouTube Analytics report in Kakapo](docs/youtube-analytics.png)
 
-## Demo
-
-https://github.com/user-attachments/assets/67167172-ce65-4b2a-8f9a-3b398cc82913
-
 ## Features
 
 - **Model providers:** Ollama, LM Studio, Groq, OpenRouter, and other OpenAI-compatible endpoints.
