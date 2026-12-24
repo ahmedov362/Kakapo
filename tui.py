@@ -4,6 +4,7 @@ import sys
 from contextlib import contextmanager
 from pathlib import Path
 
+from prompt_toolkit.filters import is_done
 from prompt_toolkit.key_binding import KeyBindings
 from prompt_toolkit.shortcuts import choice
 from prompt_toolkit.styles import Style
@@ -57,7 +58,7 @@ def confirm_command(command: str, directory: Path, note: str = "") -> bool:
             title,
             options=[(False, "Отмена"), (True, "Выполнить один раз")],
             default=False,
-            show_frame=True,
+            show_frame=~is_done,
             style=_menu_style,
             key_bindings=_menu_keys,
             bottom_toolbar=" ↑/↓ Выбор · Enter Подтвердить · Esc Отмена ",
@@ -128,7 +129,7 @@ def select_chat(current: Path) -> Path | None:
             default=current,
             style=_menu_style,
             key_bindings=_menu_keys,
-            show_frame=True,
+            show_frame=~is_done,
             bottom_toolbar=" ↑/↓ Выбор · Enter Открыть · Esc Назад ",
         ) or None
     except (EOFError, KeyboardInterrupt):
@@ -140,8 +141,8 @@ def show_tool_call(name: str, arguments, round_number: int) -> None:
         preview = arguments["command"].replace("\n", "\\n").replace("\r", "\\r")
     else:
         preview = json.dumps(arguments, ensure_ascii=False)
-    if len(preview) > 160:
-        preview = preview[:159] + "…"
+    if len(preview) > 800:
+        preview = preview[:799] + "…"
     Console().print(Text.assemble(
         (f"  ◆ {name}", "bold green"), (f"  ·  шаг {round_number}", "dim"),
         ("\n    " + preview, "dim"),
@@ -151,10 +152,10 @@ def show_tool_call(name: str, arguments, round_number: int) -> None:
 def show_tool_result(result: str) -> None:
     preview = result.strip()
     lines = preview.splitlines()
-    excerpt = "\n    ".join(lines[:3])
-    truncated = len(lines) > 3 or len(excerpt) > 240
+    excerpt = "\n    ".join(lines[:12])
+    truncated = len(lines) > 12 or len(excerpt) > 1600
     Console().print(Text.assemble(
-        ("  ↳ ", "green"), excerpt[:240] or "(пустой вывод)",
+        ("  ↳ ", "green"), excerpt[:1600] or "(пустой вывод)",
         ("…" if truncated else "", "dim"),
     ))
 

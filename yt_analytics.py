@@ -103,7 +103,7 @@ def main():
     analytics = build("youtubeAnalytics", "v2", credentials=creds)
 
     if args.all_time and not args.video:
-        channel = yt.channels().list(part="snippet", mine=True).execute().get("items", [])
+        channel = yt.channels().list(part="snippet", mine=True).execute(num_retries=2).get("items", [])
         if not channel:
             parser.exit(2, "Не удалось определить дату создания канала.\n")
         created = channel[0].get("snippet", {}).get("publishedAt", "")[:10]
@@ -119,7 +119,7 @@ def main():
 
     if args.section in {"overview", "channel"}:
         # ============ 1. КАНАЛ ============
-        ch = yt.channels().list(part="snippet,statistics", mine=True).execute()
+        ch = yt.channels().list(part="snippet,statistics", mine=True).execute(num_retries=2)
         items = ch.get("items", [])
         if items:
             it = items[0]
@@ -141,13 +141,13 @@ def main():
         resp = analytics.reports().query(
             ids="channel==MINE", startDate=start, endDate=end,
             metrics="views,estimatedMinutesWatched,averageViewDuration",
-            dimensions="video", sort="-views", maxResults=10).execute()
+            dimensions="video", sort="-views", maxResults=10).execute(num_retries=2)
         rows = resp.get("rows", [])
         vh = [c["name"] for c in resp.get("columnHeaders", [])]
         if rows:
             dfv = pd.DataFrame(rows, columns=vh)
             ids = ",".join(dfv["video"].astype(str))
-            det = yt.videos().list(part="snippet,statistics", id=ids).execute()
+            det = yt.videos().list(part="snippet,statistics", id=ids).execute(num_retries=2)
             det_map = {d["id"]: d for d in det.get("items", [])}
             for _, r in dfv.iterrows():
                 vid = str(r["video"])
@@ -208,7 +208,7 @@ def main():
         query = normalize_title(reference)
         response = yt.search().list(
             part="snippet", forMine=True, type="video", q=reference, maxResults=25,
-        ).execute()
+        ).execute(num_retries=2)
         candidates = []
         for item in response.get("items", []):
             video_id = item.get("id", {}).get("videoId")
@@ -243,7 +243,7 @@ def main():
             sys.exit(0)
         if video_a == video_b:
             parser.error("Для сравнения нужны два разных видео.")
-        details = yt.videos().list(part="snippet", id=f"{video_a},{video_b}").execute()
+        details = yt.videos().list(part="snippet", id=f"{video_a},{video_b}").execute(num_retries=2)
         published = {item["id"]: date.fromisoformat(item["snippet"]["publishedAt"][:10])
                      for item in details.get("items", [])}
         if video_a not in published or video_b not in published:
@@ -262,7 +262,7 @@ def main():
                 ids="channel==MINE", startDate=first_day.isoformat(), endDate=final_day.isoformat(),
                 metrics="views,estimatedMinutesWatched", dimensions="day",
                 filters=f"video=={video_id}", sort="day",
-            ).execute()
+            ).execute(num_retries=2)
             rows = response.get("rows", [])
             by_day = {row[0]: (int(row[1]), int(row[2])) for row in rows}
             compare_days.append(by_day)
@@ -307,7 +307,7 @@ def main():
         if args.video and video_id is None:
             sys.exit(0)
         if video_id:
-            details = yt.videos().list(part="snippet", id=video_id).execute().get("items", [])
+            details = yt.videos().list(part="snippet", id=video_id).execute(num_retries=2).get("items", [])
             if not details:
                 print("YouTube не вернул данные этого видео.")
                 sys.exit(0)
@@ -327,7 +327,7 @@ def main():
             totals = analytics.reports().query(
                 ids="channel==MINE", startDate=start, endDate=end,
                 metrics="views,estimatedMinutesWatched", **filters,
-            ).execute().get("rows", [])
+            ).execute(num_retries=2).get("rows", [])
             if totals:
                 views, minutes = totals[0]
                 print(f"Итого за {start} .. {end}: {views} просмотров, {minutes} минут просмотра.")
@@ -336,7 +336,7 @@ def main():
         response = analytics.reports().query(
             ids="channel==MINE", startDate=start, endDate=end,
             metrics="views,estimatedMinutesWatched", dimensions="day", sort="day", **filters,
-        ).execute()
+        ).execute(num_retries=2)
         print("Дата,просмотры,минуты просмотра")
         rows = response.get("rows", [])
         for day, views, minutes in rows:
@@ -369,7 +369,7 @@ def main():
             ids="channel==MINE", startDate=first_day, endDate=last_day,
             metrics="views,estimatedMinutesWatched",
             dimensions="insightTrafficSourceType", sort="-views",
-        ).execute()
+        ).execute(num_retries=2)
         return pd.DataFrame(response.get("rows", []), columns=[
             "insightTrafficSourceType", "views", "estimatedMinutesWatched",
         ])

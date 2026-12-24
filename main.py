@@ -304,6 +304,12 @@ def main():
                     elif len(args) > 1 or (args and not (args[0].isascii() and args[0].isdigit() and args[0].strip("0"))):
                         print("Использование: /report [число дней] [compare] или /report all")
                         continue
+                    if args and args[0] != "--all-time":
+                        from datetime import date
+                        maximum = (date.today().toordinal() - 1) // (2 if compare else 1)
+                        if len(args[0]) > 7 or int(args[0]) > maximum:
+                            print("Период выходит за допустимые календарные даты.")
+                            continue
                     command = [sys.executable, str(tools.YT_SCRIPT), *(args or ["28"]), "--show-chart"]
                     if compare:
                         command.append("--compare")

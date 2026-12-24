@@ -55,7 +55,7 @@ TOOL_SCHEMAS = [
         "read_file",
         "Читает текстовый файл и возвращает содержимое. "
         "Запрещено читать client_secret.json / token.json / .env / .gitignore "
-        "без явного разрешения пользователя.",
+        "и файлы с именами секретов, токенов, паролей и API-ключей.",
         {"path": {"type": "string", "description": "путь к файлу (с ~ или относительный от папки проекта)"}},
         ["path"],
     ),
@@ -144,34 +144,50 @@ def _tool_namespace(name, arguments, tc_id=None):
 def _ask_ollama(messages, allow_tools=True):
     from ollama import Client, ResponseError
 
-    t0 = time.perf_counter()
     try:
-        resp = Client(timeout=120).chat(
-            model=MODEL,
-            messages=messages,
-            think=False,
+        timeout = float(os.environ.get("KAKAPO_OLLAMA_TIMEOUT", "600"))
+        if not 0 < timeout < float("inf"):
+            raise ValueError
+    except ValueError as exc:
+        raise ValueError("KAKAPO_OLLAMA_TIMEOUT должен быть положительным числом секунд.") from exc
+    t0 = time.perf_counter()
+    parts, calls = [], []
+    final = None
+    try:
+        stream = Client(timeout=timeout).chat(
+            model=MODEL, messages=messages, think=False, stream=True,
             tools=TOOL_SCHEMAS if allow_tools else None,
         )
+        with Live(console=console, refresh_per_second=15) as live:
+            try:
+                for chunk in stream:
+                    final = chunk
+                    if chunk.message.content:
+                        parts.append(chunk.message.content)
+                        live.update(render_answer("".join(parts)))
+                    calls.extend(chunk.message.tool_calls or [])
+            finally:
+                stream.close()
     except ResponseError as exc:
         raise RuntimeError(f"Ollama ({MODEL}): {exc}") from exc
-    m = resp.message
-    if resp.done_reason == "length":
+    if final is None or not final.done:
+        raise RuntimeError("Поток Ollama завершился без подтверждения окончания ответа.")
+    content = "".join(parts)
+    if final.done_reason == "length":
         console.print("Ответ обрезан лимитом модели.")
-        if m.tool_calls:
+        if calls:
             raise ValueError("Незавершённый вызов инструмента отменён.")
-    if not m.content and not m.tool_calls:
+    if not content and not calls:
         console.print("Провайдер вернул пустой ответ.")
-    if m.content:
-        console.print(render_answer(m.content))
-    show_stats(console, time.perf_counter() - t0, resp.eval_count)
-    tcs = [
-        _tool_namespace(tc.function.name, tc.function.arguments)
-        for tc in (m.tool_calls or [])
-    ]
+    show_stats(console, time.perf_counter() - t0, final.eval_count)
+    tcs = [_tool_namespace(tc.function.name, tc.function.arguments) for tc in calls]
+    assistant_message = {"role": "assistant", "content": content}
+    if calls:
+        assistant_message["tool_calls"] = [tc.model_dump(exclude_none=True) for tc in calls]
     return SimpleNamespace(
-        message=SimpleNamespace(content=m.content, tool_calls=tcs or None),
-        assistant_message=m.model_dump(exclude_none=True),
-        finish_reason="tool_calls" if tcs else "stop",
+        message=SimpleNamespace(content=content, tool_calls=tcs or None),
+        assistant_message=assistant_message,
+        finish_reason=final.done_reason or ("tool_calls" if tcs else "stop"),
     )
 
 
