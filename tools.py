@@ -70,14 +70,15 @@ def protected_name(path: Path) -> bool:
     return (name in {"env", ".gitignore"} or name.startswith(".env")
             or any(word in {"secret", "secrets", "token", "tokens", "password",
                             "passwords", "credentials", "apikey"} for word in words)
-            or name.startswith(("client_secret", "credentials")))
+            or name.startswith(("client_secret", "credentials"))
+            or any(part in "".join(words) for part in ("apikey", "secretkey", "accesstoken", "refreshtoken")))
 
 
 def read_file(path):
     """Читает текстовый файл (до 3000 символов).
 
-    Внешние пути требуют подтверждения; имена с `secret`, `token`, `password`,
-    `.env` или `.gitignore` запрещены.
+    Внешние пути требуют подтверждения; имена секретов, ключей, токенов, паролей,
+    `.env` и `.gitignore` запрещены.
 
     Args:
         path: путь к файлу.
@@ -261,7 +262,10 @@ def shell(command: str) -> str:
 
     try:
         allowed_commands = ["ls","pwd","date","echo","whoami"]
-        cmd = shlex.split(command)
+        lexer = shlex.shlex(command, posix=True, punctuation_chars="|&;<>")
+        lexer.whitespace_split = True
+        lexer.commenters = ""
+        cmd = list(lexer)
         if any(arg in {"|", "||", "&&", ">", ">>", "<", ";"} for arg in cmd):
             return "Пайпы и перенаправления не поддерживаются."
         for i, arg in enumerate(cmd):
@@ -284,8 +288,9 @@ def shell(command: str) -> str:
                 "--exclude=*[tT][oO][kK][eE][nN]*", "--exclude=*[pP][aA][sS][sS][wW][oO][rR][dD]*",
                 "--exclude=*credentials*", "--exclude=profile.txt", "-e", cmd[2], "--", ".",
             ]
-        elif set(cmd) & BLACKLIST_FLAGS or any(
-            re.fullmatch(r"-[A-Za-z]*[rR][A-Za-z]*", arg) for arg in cmd[1:]
+        elif any(arg in BLACKLIST_FLAGS - {"-r", "-R"} for arg in cmd[1:]) or (
+            Path(cmd[0]).name in {"rm", "cp", "mv", "grep", "chown", "chmod"}
+            and any(re.fullmatch(r"-[A-Za-z]*[rR][A-Za-z]*", arg) for arg in cmd[1:])
         ):
             return "Этот флаг нельзя использовать!"
         if not sys.stdin.isatty() and cmd[0] not in allowed_commands:

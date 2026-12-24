@@ -49,6 +49,10 @@ if ! command -v magick >/dev/null 2>&1 &&
   install_imagemagick
 fi
 
+case ":$PATH:" in
+  *":$BIN_DIR:"*) ;;
+  *) echo "Для команды kakapo добавь в настройки оболочки: export PATH=\"$BIN_DIR:\$PATH\"" ;;
+esac
 export PATH="$BIN_DIR:$PATH"
 
 if ! command -v uv >/dev/null 2>&1; then
@@ -71,7 +75,10 @@ else
   echo "2. Groq"
 
   while true; do
-    read -rp "Выбор: " CHOICE
+    if ! read -rp "Выбор: " CHOICE; then
+      echo "Установка отменена: выбор провайдера не получен." >&2
+      exit 1
+    fi
 
     case "$CHOICE" in
     1)
@@ -109,6 +116,7 @@ else
     }
 
     as_root systemctl enable --now ollama
+    echo "Модель $OLLAMA_MODEL требует несколько ГБ места и загрузки по сети."
     ollama pull "$OLLAMA_MODEL"
   fi
 

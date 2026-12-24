@@ -16,7 +16,19 @@ Kakapo is an open-source AI agent for the Linux terminal. Chat with local models
 
 ![Kakapo terminal interface](docs/kakapo-cli.png)
 
+### YouTube Analytics
+
+![YouTube charts in the terminal](docs/youtube-analytics.png)
+
+### Period comparison
+
+![Period comparison report](docs/period-comparison.png)
+
 Use `./install.sh --no-run` to install without opening the chat. Running the installer again preserves the saved provider and key. `uv sync` can download Python 3.14. Use `kakapo --version` to check the version. Alt+Enter inserts a newline. Reports with the same name replace the previous CSV and PNG. Run `python sessions_update.py status` to view local session status.
+
+Ollama responses use a 600-second timeout by default. Set `KAKAPO_OLLAMA_TIMEOUT` in seconds for slower local models.
+
+Title searches consume YouTube Data API quota. A video link or ID skips the search request. Transient API failures are retried up to twice with backoff.
 
 ## Features
 
