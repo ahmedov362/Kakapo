@@ -44,7 +44,13 @@ def main():
     ]
 
     parser = argparse.ArgumentParser(description="Отчёт YouTube Analytics")
-    parser.add_argument("days", nargs="?", type=int, default=28, metavar="DAYS")
+    def parse_days(value):
+        try:
+            return int(value)
+        except ValueError as exc:
+            raise argparse.ArgumentTypeError("укажи число дней целым числом") from exc
+
+    parser.add_argument("days", nargs="?", type=parse_days, default=28, metavar="DAYS")
     parser.add_argument("--section", choices=("overview", "channel", "top", "traffic", "daily", "video-compare"), default="overview")
     parser.add_argument("--from-date", type=date.fromisoformat)
     parser.add_argument("--to-date", type=date.fromisoformat)
@@ -83,7 +89,10 @@ def main():
     creds = None
     if TOKEN.exists():
         TOKEN.chmod(0o600)
-        creds = Credentials.from_authorized_user_file(str(TOKEN), SCOPES)
+        try:
+            creds = Credentials.from_authorized_user_file(str(TOKEN), SCOPES)
+        except (ValueError, KeyError, TypeError) as exc:
+            parser.exit(2, f"Файл OAuth-токена повреждён. Переименуй {TOKEN} и снова запусти /report для входа. ({type(exc).__name__})\n")
     if creds and not creds.has_scopes(SCOPES):
         print("Токену не хватает прав (добавлен youtube.readonly) — откроется браузер.")
         creds = None

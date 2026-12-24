@@ -314,7 +314,7 @@ def main():
                     if compare:
                         command.append("--compare")
                     try:
-                        result = subprocess.run(command, cwd=tools.BASE_DIR, timeout=180)
+                        result = subprocess.run(command, cwd=tools.BASE_DIR, timeout=180, check=False)
                         if result.returncode:
                             print(f"Не удалось собрать отчёт (код {result.returncode}).")
                     except subprocess.TimeoutExpired:
@@ -394,7 +394,7 @@ def main():
                         else:
                             try:
                                 result = tool_fn(**args)
-                            except Exception as exc:
+                            except Exception as exc:  # noqa: BLE001 — граница вызова инструмента
                                 result = f"Ошибка инструмента: {exc}"
                         if name == "yt_analytics" and isinstance(result, str):
                             _, marker, options = ("\n" + result).partition("\nKAKAPO_VIDEO_SELECTION\n")

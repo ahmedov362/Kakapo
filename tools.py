@@ -61,17 +61,22 @@ def show_any_image(path: str | Path, width: int = 55) -> str:
 
         return "Картинка успешно выведена"
 
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — граница сторонних библиотек изображений
         return f"Ошибка при открытии изображения: {e}"
 
 def protected_name(path: Path) -> bool:
     name = path.name.casefold()
-    words = re.findall(r"[a-z0-9]+", re.sub(r"([a-z])([A-Z])", r"\1_\2", path.name).casefold())
-    return (name in {"env", ".gitignore"} or name.startswith(".env")
-            or any(word in {"secret", "secrets", "token", "tokens", "password",
-                            "passwords", "credentials", "apikey"} for word in words)
-            or name.startswith(("client_secret", "credentials"))
-            or any(part in "".join(words) for part in ("apikey", "secretkey", "accesstoken", "refreshtoken")))
+    split_name = re.sub(r"([a-z])([A-Z])", r"\1_\2", path.name).casefold()
+    words = re.findall(r"[a-z]+", split_name)
+    joined = "".join(words)
+    protected = {"secret", "secrets", "token", "tokens", "password", "passwords",
+                 "credentials", "apikey", "passwd", "privatekey", "keyfile"}
+    compounds = ("apikey", "secretkey", "accesstoken", "refreshtoken", "privatekey",
+                 "accesskey", "keyfile", "mytoken")
+    return (name in {"env", ".gitignore", "id_rsa", "id_ed25519", "id_dsa", "id_ecdsa"}
+            or name.startswith(".env") or any(word in protected for word in words)
+            or any(part in joined for part in compounds))
+
 
 
 def read_file(path):
@@ -152,7 +157,7 @@ def yt_analytics(
             return "Для второго видео выбери отчёт video-compare."
         cmd.extend(["--video-b=" + second_video])
     try:
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=90)
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=90, check=False)
         if result.returncode:
             if "Настрой OAuth" in result.stderr:
                 return result.stderr.strip()
@@ -298,14 +303,14 @@ def shell(command: str) -> str:
         if (cmd[0] not in allowed_commands or (cmd[0] == "ls" and len(cmd) > 1)) and not confirm_command(approval_command, BASE_DIR, search_note):
             return "Пользователь отказал в выполнении команды."
 
-        r = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=15, cwd=BASE_DIR)
+        r = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=15, cwd=BASE_DIR, check=False)
         out = "\n".join(part.rstrip() for part in (r.stdout, r.stderr) if part)
         if len(out) > 2000:
             out = out[:2000] + f"\n...(обрезано, всего {len(out)} символов)"
         if r.returncode == 1 and not out and (cmd[0] == "grep" or cmd[:2] == ["git", "grep"]):
-            return "Совпадений нет среди проверенных файлов."
+            return "Совпадений нет среди проверенных файлов. Скрытые и служебные файлы исключены из поиска по проекту."
         if r.returncode != 0:
             return f"Ошибка! Код: {r.returncode}: {out.strip() or 'команда не вернула пояснение'}"
         return out or "Команда завершена без вывода."
-    except Exception as e:
+    except (OSError, ValueError, UnicodeError, subprocess.SubprocessError) as e:
         return f"Произошла ошибка: {e}"
