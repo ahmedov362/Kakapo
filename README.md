@@ -32,6 +32,8 @@ Title searches consume YouTube Data API quota. A video link or ID skips the sear
 
 Set `KAKAPO_MAX_TOKENS` to configure the maximum response length for OpenAI-compatible providers, including Groq. The default is 4096 tokens.
 
+When video search returns several matches, reply with a number to resume the original report. The two most recently selected videos are stored per chat in `out/.sessions/videos/` for follow-up questions.
+
 ## Features
 
 - **Model providers:** Ollama, LM Studio, Groq, OpenRouter, and other OpenAI-compatible endpoints.
@@ -95,6 +97,8 @@ For another OpenAI-compatible service, configure `KAKAPO_BACKEND=openai`, `KAKAP
 | Command | Action |
 | --- | --- |
 | `/` or `/help` | Show the command list |
+| `/setup` | Change provider, model, base URL and key without restarting |
+| `/doctor` | Check provider, model, YouTube authorization and terminal graphics |
 | `/report [days] [compare]` | Run YouTube Analytics directly. Add `compare` for the previous period. |
 | `/report all` | Report for the full channel history through yesterday |
 | `/new` | Create a chat |

@@ -60,6 +60,83 @@ _ALLOWED_CONFIG_KEYS = {
     "KAKAPO_BACKEND", "KAKAPO_MODEL", "KAKAPO_BASE_URL",
     "KAKAPO_API_KEY", "GROQ_API_KEY", "KAKAPO_SETUP_REQUIRED",
 }
+def configure_provider():
+    if not sys.stdin.isatty():
+        print("Настройка требует терминала. Запусти Kakapo без пайпа.")
+        return False
+    try:
+        choices = [
+            ("1", "Ollama (нативный локальный API)", "ollama", "qwen3:8b", ""),
+            ("2", "LM Studio", "lmstudio", "", "http://localhost:1234/v1"),
+            ("3", "Ollama (OpenAI API)", "ollama-openai", "qwen3:8b", "http://localhost:11434/v1"),
+            ("4", "Groq", "groq", "qwen/qwen3.8-27b", "https://api.groq.com/openai/v1"),
+            ("5", "OpenRouter", "openrouter", "", "https://openrouter.ai/api/v1"),
+            ("6", "Другой OpenAI-совместимый API", "openai", "", ""),
+        ]
+        print("\nПервичная настройка Kakapo — выбери провайдера:")
+        for num, label, *_ in choices:
+            print(f"  {num}. {label}")
+        while True:
+            choice_num = input("Номер [1-6]: ").strip()
+            selected = next((item for item in choices if item[0] == choice_num), None)
+            if selected:
+                break
+            print("Выбери номер от 1 до 6.")
+        _, label, backend, default_model, default_url = selected
+        model = input(f"Модель [{default_model or 'введи имя модели'}]: ").strip() or default_model
+        while not model:
+            model = input("Введи имя модели: ").strip()
+        base_url = default_url
+        if backend == "openai":
+            base_url = input("Base URL (например https://api.example.com/v1): ").strip()
+        elif default_url:
+            custom_url = input(f"Base URL [{default_url}]: ").strip()
+            base_url = custom_url or default_url
+        while backend == "openai" and not base_url:
+            base_url = input("Введи Base URL: ").strip()
+        api_key = ""
+        if backend == "openai":
+            api_key = getpass.getpass("API-ключ (Enter, если сервер работает без ключа): ").strip()
+        elif backend in {"groq", "openrouter"}:
+            api_key = getpass.getpass("API-ключ: ").strip()
+            if not api_key:
+                print("Для выбранного провайдера нужен API-ключ.")
+                return False
+        if not model or (backend == "openai" and not base_url):
+            raise SystemExit("Нужно указать модель и Base URL (для custom API).")
+    except (EOFError, KeyboardInterrupt):
+        print("Настройка отменена.")
+        return False
+    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    os.chmod(CONFIG_DIR, 0o700)
+    values = [f"export KAKAPO_BACKEND={shlex.quote(backend)}", f"export KAKAPO_MODEL={shlex.quote(model)}"]
+    if base_url:
+        values.append(f"export KAKAPO_BASE_URL={shlex.quote(base_url)}")
+    if api_key:
+        values.append(f"export KAKAPO_API_KEY={shlex.quote(api_key)}")
+    import tempfile
+    fd, temporary = tempfile.mkstemp(dir=CONFIG_DIR, prefix=".env-")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write("\n".join(values) + "\n")
+        os.replace(temporary, CONFIG_FILE)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+    os.chmod(CONFIG_FILE, 0o600)
+    for key in _ALLOWED_CONFIG_KEYS:
+        os.environ.pop(key, None)
+    os.environ.update({"KAKAPO_BACKEND": backend, "KAKAPO_MODEL": model})
+    if base_url:
+        os.environ["KAKAPO_BASE_URL"] = base_url
+    if api_key:
+        os.environ["KAKAPO_API_KEY"] = api_key
+    os.environ.pop("KAKAPO_SETUP_REQUIRED", None)
+    print(f"Настройки {label} сохранены в {CONFIG_FILE}\n")
+
+    return True
+
+
 def main():
     if CONFIG_FILE.is_file():
         try:
@@ -73,63 +150,8 @@ def main():
             print(f"Предупреждение: не удалось прочитать настройки {CONFIG_FILE}")
 
     if os.environ.get("KAKAPO_SETUP_REQUIRED") == "1" or not os.environ.get("KAKAPO_BACKEND"):
-        try:
-            choices = [
-                ("1", "Ollama (нативный локальный API)", "ollama", "qwen3:8b", ""),
-                ("2", "LM Studio", "lmstudio", "", "http://localhost:1234/v1"),
-                ("3", "Ollama (OpenAI API)", "ollama-openai", "qwen3:8b", "http://localhost:11434/v1"),
-                ("4", "Groq", "groq", "qwen/qwen3.8-27b", "https://api.groq.com/openai/v1"),
-                ("5", "OpenRouter", "openrouter", "", "https://openrouter.ai/api/v1"),
-                ("6", "Другой OpenAI-совместимый API", "openai", "", ""),
-            ]
-            print("\nПервичная настройка Kakapo — выбери провайдера:")
-            for num, label, *_ in choices:
-                print(f"  {num}. {label}")
-            while True:
-                choice_num = input("Номер [1-6]: ").strip()
-                selected = next((item for item in choices if item[0] == choice_num), None)
-                if selected:
-                    break
-                print("Выбери номер от 1 до 6.")
-            _, label, backend, default_model, default_url = selected
-            model = input(f"Модель [{default_model or 'введи имя модели'}]: ").strip() or default_model
-            while not model:
-                model = input("Введи имя модели: ").strip()
-            base_url = default_url
-            if backend == "openai":
-                base_url = input("Base URL (например https://api.example.com/v1): ").strip()
-            elif default_url:
-                custom_url = input(f"Base URL [{default_url}]: ").strip()
-                base_url = custom_url or default_url
-            while backend == "openai" and not base_url:
-                base_url = input("Введи Base URL: ").strip()
-            api_key = ""
-            if backend == "openai":
-                api_key = getpass.getpass("API-ключ (Enter, если сервер работает без ключа): ").strip()
-            elif backend in {"groq", "openrouter"}:
-                api_key = getpass.getpass("API-ключ: ").strip()
-                if not api_key:
-                    raise SystemExit("Для выбранного провайдера нужен API-ключ.")
-            if not model or (backend == "openai" and not base_url):
-                raise SystemExit("Нужно указать модель и Base URL (для custom API).")
-        except (EOFError, KeyboardInterrupt):
-            raise SystemExit("Настройка отменена.") from None
-        CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-        os.chmod(CONFIG_DIR, 0o700)
-        values = [f"export KAKAPO_BACKEND={shlex.quote(backend)}", f"export KAKAPO_MODEL={shlex.quote(model)}"]
-        if base_url:
-            values.append(f"export KAKAPO_BASE_URL={shlex.quote(base_url)}")
-        if api_key:
-            values.append(f"export KAKAPO_API_KEY={shlex.quote(api_key)}")
-        CONFIG_FILE.write_text("\n".join(values) + "\n", encoding="utf-8")
-        os.chmod(CONFIG_FILE, 0o600)
-        os.environ.update({"KAKAPO_BACKEND": backend, "KAKAPO_MODEL": model})
-        if base_url:
-            os.environ["KAKAPO_BASE_URL"] = base_url
-        if api_key:
-            os.environ["KAKAPO_API_KEY"] = api_key
-        os.environ.pop("KAKAPO_SETUP_REQUIRED", None)
-        print(f"Настройки {label} сохранены в {CONFIG_FILE}\n")
+        if not configure_provider():
+            return
 
     import brain  # noqa: E402 — provider configuration must be loaded first
 
@@ -138,6 +160,8 @@ def main():
 
     # Ваши команды и описания к ним
     commands = {
+        '/setup': 'Сменить провайдера, модель и ключ',
+        '/doctor': 'Проверить подключение и настройки',
         '/help': 'Показать справку',
         '/report': 'Отчёт YouTube: /report [дни] [compare] или /report all',
         '/new': 'Новый чат',
@@ -268,6 +292,8 @@ def main():
             os.chmod(config_file, 0o600)
             os.environ["KAKAPO_API_KEY"] = api_key
 
+    from video_context import VideoContext, video_request
+    video_contexts = {}
     used_transcript_region = False
     try:
         while True:
@@ -288,6 +314,20 @@ def main():
                     continue
                 elif q == "/exit":
                     break
+                elif q == "/setup":
+                    if used_transcript_region:
+                        reset_transcript_region()
+                        used_transcript_region = False
+                    if configure_provider():
+                        import importlib
+                        importlib.reload(brain)
+                        backend = brain.BACKEND
+                        print(f"Используется {backend} · {brain.MODEL}")
+                    continue
+                elif q == "/doctor":
+                    from diagnostics import doctor
+                    print(doctor(brain))
+                    continue
                 elif q in {"/", "/help"}:
                     print("\nДоступные команды:")
                     for cmd, desc in commands.items():
@@ -335,6 +375,8 @@ def main():
                     target = CHATS_DIR / f"chat_{cid}.json"
                     if target.exists():
                         target.unlink()
+                        video_contexts.pop(target.stem, None)
+                        (tools.OUT_DIR / ".sessions" / "videos" / (target.stem + ".json")).unlink(missing_ok=True)
                         print(f"Чат #{cid} удалён")
                         if chat_file == target:
                             chat_file, messages = load_chat("1")
@@ -359,13 +401,37 @@ def main():
                 if q.startswith("/"):
                     print("Неизвестная команда или неверные аргументы. См. /help.")
                     continue
+                context = video_contexts.setdefault(
+                    chat_file.stem, VideoContext(tools.OUT_DIR / ".sessions" / "videos" / (chat_file.stem + ".json"))
+                )
+                try:
+                    resume = context.choose(q)
+                except ValueError as exc:
+                    print(exc)
+                    continue
+                if resume is None:
+                    context.pending = None
+                    resume = video_request(q)
                 if framed:
                     show_chat_message(q)
                 turn = [{"role": "user", "content": q}]
                 selection = None
                 for round_num in range(9):
                     try:
-                        reply = brain.ask([*messages, *turn], allow_tools=round_num < 8)
+                        if round_num == 0 and resume is not None:
+                            from types import SimpleNamespace
+                            call = SimpleNamespace(
+                                id="video_selection",
+                                function=SimpleNamespace(name="yt_analytics", arguments=resume),
+                            )
+                            assistant = {"role": "assistant", "content": "", "tool_calls": [{
+                                "id": call.id, "type": "function",
+                                "function": {"name": "yt_analytics", "arguments": json.dumps(resume)},
+                            }]}
+                            reply = SimpleNamespace(message=SimpleNamespace(tool_calls=[call]), assistant_message=assistant)
+                        else:
+                            history = [dict(messages[0], content=messages[0]["content"] + context.hint()), *messages[1:]]
+                            reply = brain.ask([*history, *turn], allow_tools=round_num < 8)
                     except KeyboardInterrupt:
                         print("Ответ отменён.")
                         break
@@ -397,9 +463,9 @@ def main():
                             except Exception as exc:  # noqa: BLE001 — граница вызова инструмента
                                 result = f"Ошибка инструмента: {exc}"
                         if name == "yt_analytics" and isinstance(result, str):
-                            _, marker, options = ("\n" + result).partition("\nKAKAPO_VIDEO_SELECTION\n")
-                            if marker:
-                                selection = options.strip()
+                            options = context.receive(args, result)
+                            if options is not None:
+                                selection = options
                                 print(selection)
                                 turn.append({"role": "assistant", "content": selection})
                                 break
