@@ -9,7 +9,9 @@ import tools
 class ToolSecurityTests(unittest.TestCase):
     def test_secret_names(self):
         for name in ("api_key.txt", "secretkey.txt", "client_secret.json",
-                     "access_token.json", "refreshToken.txt"):
+                     "access_token.json", "refreshToken.txt", "token222.txt", "secret123.txt",
+                     "privatekey.pem", "passwd.txt", "keyfile.txt", "id_rsa",
+                     "mytoken2.txt", "accesskey.txt"):
             with self.subTest(name=name):
                 self.assertTrue(tools.protected_name(Path(name)))
         for name in ("secretary_notes.txt", "tokenomics.md"):

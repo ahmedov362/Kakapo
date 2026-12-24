@@ -6,7 +6,7 @@ from pathlib import Path
 
 from prompt_toolkit.filters import is_done
 from prompt_toolkit.key_binding import KeyBindings
-from prompt_toolkit.shortcuts import choice
+from prompt_toolkit.shortcuts.choice_input import ChoiceInput
 from prompt_toolkit.styles import Style
 from rich.console import Console
 from rich.markdown import Markdown
@@ -42,6 +42,13 @@ def _cancel_menu(event):
     event.app.exit(result=False)
 
 
+class TransientChoice(ChoiceInput):
+    def _create_application(self):
+        app = super()._create_application()
+        app.erase_when_done = True
+        return app
+
+
 def confirm_command(command: str, directory: Path, note: str = "") -> bool:
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         return False
@@ -54,15 +61,15 @@ def confirm_command(command: str, directory: Path, note: str = "") -> bool:
     if note:
         title.append(("", note + "\n"))
     try:
-        return choice(
-            title,
+        return TransientChoice(
+            message=title,
             options=[(False, "Отмена"), (True, "Выполнить один раз")],
             default=False,
             show_frame=~is_done,
             style=_menu_style,
             key_bindings=_menu_keys,
             bottom_toolbar=" ↑/↓ Выбор · Enter Подтвердить · Esc Отмена ",
-        )
+        ).prompt()
     except (EOFError, KeyboardInterrupt):
         return False
 
@@ -123,15 +130,15 @@ def select_chat(current: Path) -> Path | None:
             print(label)
         return None
     try:
-        return choice(
-            "Переключиться в чат",
+        return TransientChoice(
+            message="Переключиться в чат",
             options=options,
             default=current,
             style=_menu_style,
             key_bindings=_menu_keys,
             show_frame=~is_done,
             bottom_toolbar=" ↑/↓ Выбор · Enter Открыть · Esc Назад ",
-        ) or None
+        ).prompt() or None
     except (EOFError, KeyboardInterrupt):
         return None
 
