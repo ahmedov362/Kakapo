@@ -6,8 +6,8 @@
 """
 
 import json
-import os
 import math
+import os
 import re
 import time
 from types import SimpleNamespace
@@ -213,7 +213,13 @@ def _ask_openai_compatible(messages, allow_tools=True):
         kwargs["reasoning_effort"] = "low"
 
     t0 = time.perf_counter()
-    kwargs["max_tokens"] = 999 if BACKEND == "groq" else 4096
+    try:
+        max_tokens = int(os.environ.get("KAKAPO_MAX_TOKENS", "4096"))
+        if max_tokens < 1:
+            raise ValueError
+    except ValueError as exc:
+        raise ValueError("KAKAPO_MAX_TOKENS должен быть положительным целым числом.") from exc
+    kwargs["max_tokens"] = max_tokens
     attempt = 0
     waited = 0
     while True:

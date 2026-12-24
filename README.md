@@ -30,6 +30,8 @@ Ollama responses use a 600-second timeout by default. Set `KAKAPO_OLLAMA_TIMEOUT
 
 Title searches consume YouTube Data API quota. A video link or ID skips the search request. Transient API failures are retried up to twice with backoff.
 
+Set `KAKAPO_MAX_TOKENS` to configure the maximum response length for OpenAI-compatible providers, including Groq. The default is 4096 tokens.
+
 ## Features
 
 - **Model providers:** Ollama, LM Studio, Groq, OpenRouter, and other OpenAI-compatible endpoints.
