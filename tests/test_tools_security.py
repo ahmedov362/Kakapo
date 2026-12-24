@@ -1,7 +1,7 @@
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import tools
 
@@ -28,8 +28,8 @@ class ToolSecurityTests(unittest.TestCase):
         ), patch.object(tools.subprocess, "run", return_value=SimpleNamespace(
             stdout="OK", stderr="", returncode=0
         )) as run:
-            for command in ("find . -name '*.py' -print", "sort -r README.md"):
+            for command in ("find . -name '*.py' -print", "sort -r README.md", "cp -r source destination"):
                 self.assertEqual(tools.shell(command), "OK")
             for command in ("rm -Rf out/example", "/bin/rm -r out/example", "grep -rn secret ."):
                 self.assertIn("нельзя", tools.shell(command))
-            self.assertEqual(run.call_count, 2)
+            self.assertEqual(run.call_count, 3)

@@ -1,7 +1,7 @@
-import os
 import io
-import shlex
+import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -289,7 +289,7 @@ def shell(command: str) -> str:
                 "--exclude=*credentials*", "--exclude=profile.txt", "-e", cmd[2], "--", ".",
             ]
         elif any(arg in BLACKLIST_FLAGS - {"-r", "-R"} for arg in cmd[1:]) or (
-            Path(cmd[0]).name in {"rm", "cp", "mv", "grep", "chown", "chmod"}
+            Path(cmd[0]).name in {"rm", "grep", "chown", "chmod"}
             and any(re.fullmatch(r"-[A-Za-z]*[rR][A-Za-z]*", arg) for arg in cmd[1:])
         ):
             return "Этот флаг нельзя использовать!"

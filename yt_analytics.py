@@ -9,16 +9,17 @@
 
 Аргумент: N — число дней (по умолчанию 28). Для всей истории используй --all-time.
 """
-import json
-from sessions_update import atomic_write_json
 import argparse
+import json
 import re
 import sys
 import unicodedata
-from html import unescape
 from datetime import date, timedelta
+from html import unescape
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
+
+from sessions_update import atomic_write_json
 
 BASE_DIR = Path(__file__).resolve().parent
 HERE = BASE_DIR / "out"

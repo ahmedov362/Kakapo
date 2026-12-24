@@ -1,8 +1,10 @@
 import unittest
-from unittest.mock import patch
 from types import SimpleNamespace
-import brain
+from unittest.mock import patch
+
 from ollama import ChatResponse
+
+import brain
 
 
 class OllamaStreamTests(unittest.TestCase):
