@@ -1,0 +1,60 @@
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import Mock
+
+from video_context import VideoContext, video_request
+
+OPTIONS = """KAKAPO_VIDEO_SELECTION
+Выбери видео:
+1. Первый — https://youtu.be/aaaaaaaaaaa
+2. Второй — https://youtu.be/bbbbbbbbbbb"""
+
+
+class VideoContextTests(unittest.TestCase):
+    def test_analysis_starts_with_real_tool_lookup(self):
+        self.assertEqual(video_request("Проанализируй видео про Linux"),
+                         {"report": "daily", "video_id": "Linux", "all_time": True})
+        self.assertIsNone(video_request("привет"))
+
+    def test_choice_resumes_original_call_without_search(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            context = VideoContext(Path(tmp) / "chat.json")
+            args = {"days": 7, "video_id": "описание", "all_time": False}
+            context.receive(args, OPTIONS)
+            tool = Mock(return_value="готово")
+            tool(**context.choose("2"))
+            tool.assert_called_once_with(days=7, video_id="bbbbbbbbbbb", all_time=False)
+            self.assertIsNone(context.pending)
+            loaded = VideoContext(context.path)
+            self.assertEqual(loaded.recent[0]["id"], "bbbbbbbbbbb")
+
+    def test_bad_number_keeps_options(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            context = VideoContext(Path(tmp) / "chat.json")
+            context.receive({}, OPTIONS)
+            for value in ("0", "3", "9" * 100):
+                with self.assertRaises(ValueError):
+                    context.choose(value)
+                self.assertIsNotNone(context.pending)
+
+    def test_second_video_keeps_resolved_first_and_period(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            context = VideoContext(Path(tmp) / "chat.json")
+            result = "KAKAPO_RESOLVED_VIDEO=ccccccccccc\nKAKAPO_SELECTION_FIELD=second_video\n" + OPTIONS
+            context.receive({"report": "video-compare", "days": 7, "video_id": "first",
+                             "second_video": "second"}, result)
+            args = context.choose("1")
+            self.assertEqual(args["video_id"], "ccccccccccc")
+            self.assertEqual(args["second_video"], "aaaaaaaaaaa")
+            self.assertEqual(args["days"], 7)
+
+    def test_context_isolated_and_remembers_two_videos(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            first = VideoContext(Path(tmp) / "1.json")
+            second = VideoContext(Path(tmp) / "2.json")
+            for video in ("aaaaaaaaaaa", "bbbbbbbbbbb"):
+                first.receive({}, f"Подтверждённое видео: Название — https://youtu.be/{video}")
+            self.assertIn("bbbbbbbbbbb", first.hint())
+            self.assertIn("aaaaaaaaaaa", first.hint())
+            self.assertEqual(second.hint(), "")

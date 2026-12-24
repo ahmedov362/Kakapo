@@ -55,6 +55,7 @@ def main():
     parser.add_argument("--from-date", type=date.fromisoformat)
     parser.add_argument("--to-date", type=date.fromisoformat)
     parser.add_argument("--all-time", action="store_true", help="Вся история канала с даты создания")
+    parser.add_argument("--check", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--video")
     parser.add_argument("--video-b", help="Второе видео для сравнения по первым дням")
     parser.add_argument("--no-browser", action="store_true", help=argparse.SUPPRESS)
@@ -248,6 +249,8 @@ def main():
         video_a = resolve_video(args.video)
         if video_a is None:
             sys.exit(0)
+        print(f"KAKAPO_RESOLVED_VIDEO={video_a}")
+        print("KAKAPO_SELECTION_FIELD=second_video")
         video_b = resolve_video(args.video_b)
         if not video_a or not video_b:
             sys.exit(0)
@@ -347,6 +350,9 @@ def main():
             ids="channel==MINE", startDate=start, endDate=end,
             metrics="views,estimatedMinutesWatched", dimensions="day", sort="day", **filters,
         ).execute(num_retries=2)
+        if args.check:
+            print("YouTube Analytics доступен.")
+            return
         print("Дата,просмотры,минуты просмотра")
         rows = response.get("rows", [])
         for day, views, minutes in rows:
