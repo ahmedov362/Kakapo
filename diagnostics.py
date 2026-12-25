@@ -7,6 +7,7 @@ import sys
 from openai import APIError, OpenAI
 
 import tools
+from security import provider_api_key
 
 
 def doctor(brain):
@@ -16,7 +17,7 @@ def doctor(brain):
             from ollama import Client
             models = {item.model for item in Client(timeout=10).list().models}
         else:
-            key = os.environ.get("KAKAPO_API_KEY") or os.environ.get("GROQ_API_KEY")
+            key = provider_api_key(brain.BACKEND, brain.BASE_URL)
             if brain.BACKEND in {"groq", "openrouter"} and not key:
                 raise ValueError("Ключ отсутствует. Запусти /setup.")
             if not brain.BASE_URL:

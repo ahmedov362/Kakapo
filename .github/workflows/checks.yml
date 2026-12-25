@@ -1,14 +1,43 @@
 name: Checks
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: '0 8 * * 1'
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-      - run: uvx ruff check .
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
+      - run: uvx ruff==0.15.21 check .
       - run: uv sync --locked
       - run: uv run python -m unittest discover -s tests
       - run: bash -n install.sh
+  dependencies:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
+      - run: uv export --locked --no-emit-project --no-hashes --output-file /tmp/requirements.txt
+      - name: Report all known vulnerabilities (including D01)
+        continue-on-error: true
+        run: uvx pip-audit==2.10.1 --no-deps --disable-pip -r /tmp/requirements.txt
+      - name: Reject vulnerabilities other than documented D01
+        # Temporary exception: SECURITY.md. Remove when a patched Pillow is available.
+        run: uvx pip-audit==2.10.1 --no-deps --disable-pip -r /tmp/requirements.txt --ignore-vuln GHSA-rr9w-vmjp-9cg9
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install pinned secret scanner
+        run: go install github.com/zricethezav/gitleaks/v8@v8.30.0
+      - name: Scan full Git history
+        run: |
+          "$(go env GOPATH)/bin/gitleaks" git --redact --no-banner .

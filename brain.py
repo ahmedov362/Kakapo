@@ -16,6 +16,7 @@ from openai import APITimeoutError, BadRequestError, OpenAI, RateLimitError
 from rich.console import Console
 from rich.live import Live
 
+from security import provider_api_key
 from tui import render_answer, show_stats
 
 console = Console()
@@ -84,7 +85,7 @@ TOOL_SCHEMAS = [
     _fn(
         "shell",
         "Выполняет shell-команду в папке проекта и возвращает вывод (до 2000 символов). "
-        "Без подтверждения разрешены: ls, pwd, date, echo, whoami. Поиск через git grep требует подтверждения. "
+        "Без подтверждения разрешены: ls, pwd, echo, whoami. Поиск через git grep требует подтверждения. "
         "Перенаправление (>, >>) и пайпы (|) НЕ поддерживаются. "
         "НЕ использовать для создания/изменения файлов — для этого write_file.",
         {"command": {"type": "string", "description": "строка с командой, например 'ls' или 'cat README.md'"}},
@@ -197,7 +198,7 @@ def _ask_openai_compatible(messages, allow_tools=True):
             "Для KAKAPO_BACKEND=openai укажи KAKAPO_BASE_URL, "
             "KAKAPO_MODEL и при необходимости KAKAPO_API_KEY."
         )
-    key = os.environ.get("KAKAPO_API_KEY") or os.environ.get("GROQ_API_KEY") or "lm-studio"
+    key = provider_api_key(BACKEND, BASE_URL) or "lm-studio"
     client = OpenAI(base_url=BASE_URL, api_key=key, timeout=120.0, max_retries=0)
     kwargs = {
         "model": MODEL,

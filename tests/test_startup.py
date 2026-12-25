@@ -44,8 +44,27 @@ class StartupTests(unittest.TestCase):
             env = dict(os.environ, XDG_CONFIG_HOME=tmp, KAKAPO_BACKEND="ollama",
                        KAKAPO_SETUP_REQUIRED="0")
             result = subprocess.run([sys.executable, "main.py"], cwd=root, env=env,
-                                    input="/unknown\n/new\n/exit\n", text=True,
+                                    input="/chat 1\n/unknown\n/new\n/exit\n", text=True,
                                     capture_output=True, check=True, timeout=15)
             self.assertIn("Неизвестная команда", result.stdout)
             self.assertTrue(list(chats.glob("*.broken")))
             self.assertFalse(result.stderr, result.stderr)
+
+    def test_startup_does_not_restore_old_chat(self):
+        import shutil
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for source in [*Path(".").glob("*.py"), Path("system_prompt.txt")]:
+                shutil.copy(source, root)
+            chats = root / "out/.chats"
+            chats.mkdir(parents=True)
+            old = '[{"role":"user","content":"AUDIT_OLD_CHAT"}]'
+            (chats / "chat_1.json").write_text(old)
+            env = dict(os.environ, XDG_CONFIG_HOME=tmp, KAKAPO_BACKEND="ollama",
+                       KAKAPO_SETUP_REQUIRED="0")
+            result = subprocess.run([sys.executable, "main.py"], cwd=root, env=env,
+                                    input="/exit\n", text=True, capture_output=True,
+                                    check=True, timeout=15)
+            self.assertEqual((chats / "chat_1.json").read_text(), old)
+            self.assertEqual((chats / "chat_2.json").read_text(), "[]")
+            self.assertNotIn("AUDIT_OLD_CHAT", result.stdout)

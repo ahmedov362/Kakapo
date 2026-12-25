@@ -30,3 +30,11 @@ class DiagnosticsTests(unittest.TestCase):
             result = diagnostics.doctor(backend)
         self.assertNotIn("private-key", result)
         self.assertIn("Ошибка", result)
+
+    def test_remote_http_never_constructs_client(self):
+        backend = SimpleNamespace(BACKEND="openai", MODEL="test", BASE_URL="http://example.invalid/v1")
+        with tempfile.TemporaryDirectory() as tmp, patch.object(
+            diagnostics.tools, "OUT_DIR", Path(tmp)
+        ), patch("diagnostics.OpenAI") as client:
+            self.assertIn("Ошибка настройки", diagnostics.doctor(backend))
+            client.assert_not_called()
