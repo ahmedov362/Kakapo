@@ -31,14 +31,14 @@
         <p>Chat with local or cloud models, work with project files, and generate YouTube Analytics reports from the command line.</p>
         <div class="actions">
           <a class="button" href="#install">Install Kakapo</a>
-          <a class="secondary" href="https://github.com/ahmedov362/Kakapo/releases/latest">Latest release · v2.5.0</a>
+          <a class="secondary" href="https://github.com/ahmedov362/Kakapo/releases/latest">Latest release · v2.5.2</a>
         </div>
       </div>
       <img class="screen hero-screen" src="kakapo-cli.png" width="1920" height="1200" alt="Kakapo chat running in a Linux terminal">
     </section>
     <section class="install" id="install" aria-labelledby="install-title">
       <h2 id="install-title">Install on Linux</h2>
-      <p>The setup script prepares the Python environment and creates the <code>kakapo</code> command. See the README for provider setup and system requirements.</p>
+      <p>Install uv first, and Ollama separately if you plan to use it. The setup script prepares the locked Python environment and creates the <code>kakapo</code> command. See the README for provider setup and system requirements.</p>
       <div class="command">
         <button type="button" class="copy" data-copy="install-command" aria-label="Copy installation commands">Copy</button>
         <pre><code id="install-command">git clone https://github.com/ahmedov362/Kakapo.git
@@ -61,7 +61,7 @@ bash install.sh</code></pre>
         <p>After setting up Google OAuth, run a report for the last 28 days. Choose a day count, use /report all for the full channel history, or ask Kakapo to analyse a video by its link.</p>
         <div class="command">
           <button type="button" class="copy" data-copy="report-command" aria-label="Copy YouTube Analytics command">Copy</button>
-          <pre><code id="report-command">uv run python yt_analytics.py 28</code></pre>
+          <pre><code id="report-command">uv run --locked python yt_analytics.py 28</code></pre>
         </div>
         <a href="https://github.com/ahmedov362/Kakapo#youtube-analytics-setup">YouTube OAuth setup</a>
       </div>
