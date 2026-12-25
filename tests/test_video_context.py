@@ -1,14 +1,19 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import Mock
 
+from analytics_protocol import decode_result
 from video_context import VideoContext, video_request
 
-OPTIONS = """KAKAPO_VIDEO_SELECTION
-Выбери видео:
-1. Первый — https://youtu.be/aaaaaaaaaaa
-2. Второй — https://youtu.be/bbbbbbbbbbb"""
+
+def options(second=False):
+    return decode_result(json.dumps({"schema": 1, "text": "Выбери видео", "charts": [], "videos": [],
+        "selection": {"field": "second_video" if second else "video_id",
+                      "resolved_video": "ccccccccccc" if second else None,
+                      "choices": [{"id": "aaaaaaaaaaa", "title": "Первый"},
+                                  {"id": "bbbbbbbbbbb", "title": "Второй"}]}}))
 
 
 class VideoContextTests(unittest.TestCase):
@@ -21,7 +26,7 @@ class VideoContextTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             context = VideoContext(Path(tmp) / "chat.json", root=Path(tmp))
             args = {"days": 7, "video_id": "описание", "all_time": False}
-            context.receive(args, OPTIONS)
+            context.receive(args, options())
             tool = Mock(return_value="готово")
             tool(**context.choose("2"))
             tool.assert_called_once_with(days=7, video_id="bbbbbbbbbbb", all_time=False)
@@ -32,7 +37,7 @@ class VideoContextTests(unittest.TestCase):
     def test_bad_number_keeps_options(self):
         with tempfile.TemporaryDirectory() as tmp:
             context = VideoContext(Path(tmp) / "chat.json", root=Path(tmp))
-            context.receive({}, OPTIONS)
+            context.receive({}, options())
             for value in ("0", "3", "9" * 100):
                 with self.assertRaises(ValueError):
                     context.choose(value)
@@ -41,7 +46,7 @@ class VideoContextTests(unittest.TestCase):
     def test_second_video_keeps_resolved_first_and_period(self):
         with tempfile.TemporaryDirectory() as tmp:
             context = VideoContext(Path(tmp) / "chat.json", root=Path(tmp))
-            result = "KAKAPO_RESOLVED_VIDEO=ccccccccccc\nKAKAPO_SELECTION_FIELD=second_video\n" + OPTIONS
+            result = options(second=True)
             context.receive({"report": "video-compare", "days": 7, "video_id": "first",
                              "second_video": "second"}, result)
             args = context.choose("1")
@@ -54,7 +59,8 @@ class VideoContextTests(unittest.TestCase):
             first = VideoContext(Path(tmp) / "1.json", root=Path(tmp))
             second = VideoContext(Path(tmp) / "2.json", root=Path(tmp))
             for video in ("aaaaaaaaaaa", "bbbbbbbbbbb"):
-                first.receive({}, f"Подтверждённое видео: Название — https://youtu.be/{video}")
+                first.receive({}, decode_result(json.dumps({"schema": 1, "text": "готово",
+                    "videos": [{"id": video, "title": "Название"}], "charts": []})))
             self.assertIn("bbbbbbbbbbb", first.hint())
             self.assertIn("aaaaaaaaaaa", first.hint())
             self.assertEqual(second.hint(), "")

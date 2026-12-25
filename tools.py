@@ -1,3 +1,4 @@
+import codecs
 import io
 import os
 import re
@@ -6,11 +7,14 @@ import shutil
 import stat
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Literal
 
 from PIL import Image
 
+import storage
+from analytics_protocol import AnalyticsResult, decode_result
 from tui import confirm_command
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -45,10 +49,18 @@ def show_any_image(path: str | Path, width: int = 55) -> str:
             return unavailable
 
         from term_image.image import AutoImage, GraphicsImage
-        from wand.image import Image as WandImage
 
-        with WandImage(filename=str(file_path)) as img:
-            png_bytes = img.make_blob("png")
+        from image_worker import MAX_INPUT, MAX_OUTPUT
+        with storage.open_reader(file_path, root=read_root(file_path)) as source:
+            if os.fstat(source.fileno()).st_size > MAX_INPUT:
+                return "Изображение больше 10 МиБ."
+            data = source.read(MAX_INPUT + 1)
+        decoded = subprocess.run([sys.executable, "-I", str(Path(__file__).with_name("image_worker.py"))],
+                                 input=data, capture_output=True, check=False, timeout=8,
+                                 env={"PATH": os.defpath, "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8"})
+        if decoded.returncode or len(decoded.stdout) > MAX_OUTPUT:
+            return "Изображение отклонено: проверь формат, отсутствие XML-сущностей/внешних ссылок и лимиты 10 МиБ, 20 Мп, 8192 пикселя по стороне."
+        png_bytes = decoded.stdout
 
         with Image.open(io.BytesIO(png_bytes)) as pil_img:
             terminal = shutil.get_terminal_size()
@@ -62,6 +74,10 @@ def show_any_image(path: str | Path, width: int = 55) -> str:
 
         return "Картинка успешно выведена"
 
+    except subprocess.TimeoutExpired:
+        return "Декодирование изображения остановлено по таймауту. Панель чата продолжает работать."
+    except FileNotFoundError:
+        return f"Ошибка: файл не найден ({path})"
     except PermissionError:
         return "Отказано в доступе"
     except Exception as e:  # noqa: BLE001 — граница сторонних библиотек изображений
@@ -71,17 +87,18 @@ PROTECTED_KEY_NAMES = frozenset({"id_rsa", "id_ed25519", "id_dsa", "id_ecdsa"})
 PROTECTED_NAMES = PROTECTED_KEY_NAMES | frozenset({
     "env", ".gitignore", ".npmrc", ".git", ".pypirc", ".netrc",
     ".gitconfig", ".kakapo_history", "profile.txt", ".chats", ".sessions",
-    ".aws", ".ssh", ".gnupg", ".docker", ".kube", ".config",
+    ".aws", ".ssh", ".gnupg", ".docker", ".kube", ".config", ".report-watch",
     ".yarnrc", ".yarnrc.yml", ".bash_history", ".zsh_history", ".python_history",
 })
 PROTECTED_SUFFIXES = frozenset({".pem", ".key", ".p12", ".pfx", ".jks"})
 PROTECTED_WORDS = frozenset({
-    "secret", "secrets", "token", "tokens", "password", "passwords",
+    "env", "secret", "secrets", "token", "tokens", "password", "passwords",
     "credential", "credentials", "apikey", "passwd", "privatekey", "keyfile", "key",
 })
 PROTECTED_COMPOUNDS = frozenset({
     "apikey", "secretkey", "accesstoken", "refreshtoken", "privatekey",
     "accesskey", "keyfile", "mytoken", "serviceaccount",
+    "idrsa", "ided25519", "iddsa", "idecdsa",
 })
 
 
@@ -100,7 +117,7 @@ def protected_name(path: Path) -> bool:
             return True
         split_name = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1_\2", part)
         split_name = re.sub(r"([a-z])([A-Z])", r"\1_\2", split_name)
-        words = re.findall(r"[a-z]+", split_name.casefold())
+        words = re.findall(r"[a-z]+|[0-9]+", split_name.casefold())
         if PROTECTED_WORDS.intersection(words):
             return True
         if any(
@@ -147,7 +164,77 @@ def checked_read_path(path: str | Path) -> Path:
             raise PermissionError("Отказано в доступе") from None
         if answer != "y":
             raise PermissionError("Отказано в доступе")
+    with storage.open_reader(resolved, root=read_root(resolved)):
+        pass
     return resolved
+
+
+def read_root(path: Path) -> Path:
+    root = BASE_DIR.resolve()
+    return root if path.is_relative_to(root) else Path("/")
+
+
+PRIVATE_KEY_HEADER = re.compile(r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----")
+CREDENTIAL_ASSIGNMENT = re.compile(
+    r"""^\s*(?:\{\s*)?(?:export\s+)?["']?[\w-]*(?:password|passwd|secret|token|api[_-]?key)[\w-]*["']?\s*[:=]\s*\S+""",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
+def sensitive_content(content: str, path: Path) -> bool:
+    return bool(PRIVATE_KEY_HEADER.search(content) or (
+        path.suffix.casefold() in {".txt", ".md", ".rst", ".csv", ".json", ".yml", ".yaml", ".toml"}
+        and CREDENTIAL_ASSIGNMENT.search(content)
+    ))
+
+
+READ_LIMIT = 16 * 1024
+
+
+def read_model_text(path: Path) -> tuple[str, int, bool]:
+    with storage.open_reader(path, root=read_root(path)) as handle:
+        size = os.fstat(handle.fileno()).st_size
+        raw = handle.read(READ_LIMIT + 1)
+    truncated = len(raw) > READ_LIMIT
+    content = codecs.getincrementaldecoder("utf-8")().decode(raw[:READ_LIMIT], final=not truncated)
+    if sensitive_content(content, path):
+        raise PermissionError("Отказано в доступе")
+    return content, size, truncated
+
+
+def search_project(pattern: str) -> str:
+    """Search checked prefixes via grep stdin, never by reopening file paths."""
+    deadline = time.monotonic() + 15
+    output = []
+    examined = 0
+    for folder, directories, names in os.walk(BASE_DIR, followlinks=False):
+        base = Path(folder)
+        directories[:] = [name for name in directories if not name.startswith(".")
+                          and name not in {"out", "__pycache__"}
+                          and not protected_name(base / name) and not (base / name).is_symlink()]
+        for name in names:
+            if time.monotonic() >= deadline or examined >= 1000:
+                return "\n".join(output)[:2000] + "\nПоиск ограничен временем или числом файлов."
+            examined += 1
+            path = base / name
+            if path.is_symlink() or protected_name(path) or not automatic_read(path, BASE_DIR):
+                continue
+            try:
+                content, _, _ = read_model_text(path)
+            except (OSError, UnicodeError, ValueError):
+                continue
+            if "\x00" in content:
+                continue
+            result = subprocess.run(["/usr/bin/grep", "-n", "-e", pattern], input=content,
+                                    capture_output=True, text=True, check=False,
+                                    timeout=max(0.01, deadline - time.monotonic()))
+            if result.returncode not in {0, 1}:
+                return "Ошибка grep: " + result.stderr[:300]
+            label = "./" + str(path.relative_to(BASE_DIR))
+            output.extend(f"{label}:{line}" for line in result.stdout.splitlines())
+            if sum(map(len, output)) >= 2000:
+                return "\n".join(output)[:2000] + "\n...(обрезано)"
+    return "\n".join(output) or "Совпадений нет среди проверенных файлов. Скрытые, служебные и защищённые файлы исключены."
 
 
 def read_file(path):
@@ -165,9 +252,9 @@ def read_file(path):
     try:
         full_path = checked_read_path(path)
 
-        content = full_path.read_text(encoding="utf-8")
-        if len(content) > 3000:
-            content = content[:3000] + f"\n...(обрезано, всего {len(content)} символов)"
+        content, size, truncated = read_model_text(full_path)
+        if len(content) > 3000 or truncated:
+            content = content[:3000] + f"\n...(обрезано; файл {size} байт)"
         return content
 
     except PermissionError:
@@ -197,7 +284,7 @@ def yt_analytics(
         return "Укажи целое число дней не меньше 1."
     if bool(start_date) != bool(end_date):
         return "Укажи обе даты в формате YYYY-MM-DD."
-    cmd = [sys.executable, str(YT_SCRIPT), str(days), "--no-browser", "--section",
+    cmd = [sys.executable, str(YT_SCRIPT), str(days), "--json", "--no-browser", "--section",
            "traffic" if report == "compare" else report]
     if report == "compare":
         cmd.append("--compare")
@@ -223,14 +310,18 @@ def yt_analytics(
             if result.stderr.startswith("YouTube API HTTP "):
                 return result.stderr.strip()
             return f"YouTube Analytics не смог собрать отчёт (код {result.returncode})."
-        output = result.stdout.strip()
+        try:
+            output = decode_result(result.stdout)
+        except (ValueError, TypeError, KeyError):
+            return "YouTube Analytics вернул некорректный структурированный ответ."
+        notes = []
         if show_chart and sys.stdout.isatty():
-            chart_paths = re.findall(r"^График: (.+)$", output, flags=re.MULTILINE)
-            for chart_path in chart_paths:
-                display_result = show_any_image(chart_path, width=55)
+            for name in output.metadata["charts"]:
+                display_result = show_any_image(OUT_DIR / name, width=55)
                 if display_result != "Картинка успешно выведена":
-                    output += f"\n{display_result}"
-        return output
+                    notes.append(display_result)
+        text = str(output) + ("\n" + "\n".join(notes) if notes else "")
+        return AnalyticsResult(text, output.metadata)
     except subprocess.TimeoutExpired:
         return "YouTube API не ответил за 90 секунд."
 
@@ -371,13 +462,7 @@ def shell(command: str) -> str:
         search_note = ""
         if (len(cmd) == 4 and cmd[0] == "grep" and cmd[1] in {"-r", "--recursive"}
                 and not cmd[2].startswith("-") and cmd[3] in {".", "./"}):
-            search_note = "Поиск по текстовым файлам проекта с исключением служебных путей."
-            cmd = [
-                "grep", "-rIn", "--exclude-dir=.?*", "--exclude-dir=out",
-                "--exclude-dir=__pycache__", "--exclude=.*", "--exclude=*[sS][eE][cC][rR][eE][tT]*",
-                "--exclude=*[tT][oO][kK][eE][nN]*", "--exclude=*[pP][aA][sS][sS][wW][oO][rR][dD]*",
-                "--exclude=*credentials*", "--exclude=profile.txt", "-e", cmd[2], "--", ".",
-            ]
+            search_note = "Поиск только по разрешённым файлам: та же политика, что у read_file; скрытые пути и out исключены. Проверяются первые 16 КиБ, до 1000 файлов."
         elif any(arg in BLACKLIST_FLAGS - {"-r", "-R"} for arg in cmd[1:]) or (
             Path(cmd[0]).name in {"rm", "grep", "chown", "chmod"}
             and any(re.fullmatch(r"-[A-Za-z]*[rR][A-Za-z]*", arg) for arg in cmd[1:])
@@ -388,6 +473,9 @@ def shell(command: str) -> str:
             return "Для подтверждения команды нужен интерактивный терминал."
         if not automatic and not confirm_command(approval_command, BASE_DIR, search_note):
             return "Пользователь отказал в выполнении команды."
+
+        if search_note:
+            return search_project(cmd[2])
 
         r = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=15, cwd=BASE_DIR, check=False)
         out = "\n".join(part.rstrip() for part in (r.stdout, r.stderr) if part)

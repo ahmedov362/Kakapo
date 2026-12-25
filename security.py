@@ -16,8 +16,9 @@ CONFIG_KEYS = frozenset({
 
 
 def local_endpoint(url: str) -> bool:
-    host = urlsplit(url if "://" in url else "http://" + url).hostname
+    host = None
     try:
+        host = urlsplit(url if "://" in url else "http://" + url).hostname
         return ipaddress.ip_address(host or "").is_loopback
     except ValueError:
         return host == "localhost"
@@ -73,7 +74,9 @@ def validate_provider_url(url: str) -> None:
     if parsed.fragment or parsed.query or any(char.isspace() for char in url):
         raise ValueError("URL провайдера не должен содержать пробелы, query или fragment.")
     try:
-        parsed.port
+        port = parsed.port
+        if port == 0:
+            raise ValueError
     except ValueError as exc:
         raise ValueError("Некорректный порт провайдера.") from exc
     host = parsed.hostname.lower()
@@ -83,6 +86,24 @@ def validate_provider_url(url: str) -> None:
         local = host == "localhost"
     if parsed.scheme == "http" and not local:
         raise ValueError("Для удалённого провайдера требуется HTTPS.")
+
+
+def ollama_endpoint() -> str:
+    raw = os.environ.get("OLLAMA_HOST") or "http://127.0.0.1:11434"
+    explicit_scheme = "://" in raw
+    if not explicit_scheme:
+        if raw.startswith(":") and raw[1:].isdigit():
+            raw = "127.0.0.1" + raw
+        raw = "http://" + raw
+    validate_provider_url(raw)
+    parsed = urlsplit(raw)
+    host = parsed.hostname
+    if ":" in host:
+        host = f"[{host}]"
+    default_port = (443 if parsed.scheme == "https" else 80) if explicit_scheme else 11434
+    port = parsed.port or default_port
+    path = parsed.path.rstrip("/")
+    return f"{parsed.scheme}://{host}:{port}{path}"
 
 
 def provider_api_key(backend: str, url: str) -> str:

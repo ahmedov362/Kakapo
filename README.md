@@ -57,9 +57,9 @@ When video search returns several matches, reply with a number to resume the ori
 ## Requirements
 
 - Linux and an internet connection for setup and model/API access.
-- Python 3.14 or newer; the installer uses `uv` to sync the project environment.
-- ImageMagick for image handling. The installer checks for it and attempts to install it with the system package manager if missing.
-- `systemd` when installing and starting Ollama through the installer.
+- Python 3.14 or newer for Kakapo; the installer uses `/usr/bin/python3` (3.9+) and `uv` to sync the locked project environment.
+- ImageMagick for image handling; install it separately with your package manager.
+- Ollama users must start their server and download the desired model separately.
 - A terminal that supports inline images to display images in the terminal.
 - YouTube Analytics requires Google OAuth setup. Depending on your network, access to Google APIs may require a VPN.
 
@@ -71,11 +71,11 @@ cd Kakapo
 bash install.sh
 ```
 
-Install `uv` first using your package manager or a verified distribution. The installer checks or installs ImageMagick, asks you to choose Ollama or Groq, syncs the locked dependencies, creates `~/.local/bin/kakapo`, and starts Kakapo. It does not download and execute installer scripts.
+Install `uv` first and put it on your PATH, or set `KAKAPO_UV_BIN` to its absolute path. Run the installer as your normal user, without sudo. It validates the selected uv executable, syncs locked Python dependencies and atomically creates `~/.local/bin/kakapo`. Choose your provider when Kakapo first starts. System packages, services and model downloads are managed separately.
 
 ### Ollama
 
-Install Ollama separately first. The installer enables its `systemd` service and downloads `qwen3:8b`. This requires `systemd`, an internet connection, and enough disk space for the model.
+Install Ollama separately, start its server with `ollama serve` or your service manager, then run `ollama pull qwen3:8b`. The installer does not enable services or download models.
 
 ### Groq
 
@@ -97,7 +97,7 @@ With ImageMagick and `uv` available, run `uv sync --locked` followed by `uv run 
 
 | Provider | Model used by the installer/default configuration |
 | --- | --- |
-| Ollama | `qwen3:8b` (downloaded by the installer) |
+| Ollama | `qwen3:8b` (download separately) |
 | Groq | `qwen/qwen3.8-27b` |
 
 OpenAI-compatible endpoints are supported through the `lmstudio`, `ollama-openai`, `groq`, and `openrouter` presets, or the generic `openai` backend. For LM Studio, set `KAKAPO_BACKEND=lmstudio` and `KAKAPO_MODEL` to the loaded model name. Ollama's compatible endpoint uses `KAKAPO_BACKEND=ollama-openai` and typically `KAKAPO_MODEL=qwen3:8b`. OpenRouter uses `KAKAPO_BACKEND=openrouter`, `KAKAPO_MODEL` set to a model identifier, and `KAKAPO_API_KEY` (prompted on first launch if absent). Groq remains compatible with the legacy `GROQ_API_KEY` variable.
@@ -197,3 +197,55 @@ Existing output files are tightened to mode `0600` when written.
 with a remote provider, set `KAKAPO_SHARE_PROFILE=1`. Changing provider settings with `/setup`
 disables remote profile sharing again. Saved provider settings are parsed as data, never executed as shell code;
 the settings directory and file must have permissions `0700` and `0600` respectively.
+
+## Phone notifications for new audits
+
+`report_watch.py` checks Google Docs metadata: names, versions and modification times.
+It matches documents whose names contain Kakapo/какапо and audit/аудит/report/отчёт.
+It does not download document text or send it to ntfy. Notifications contain only counts of new
+and updated reports; metadata-only edits can also count as updates.
+
+1. Install ntfy on your phone and subscribe to a random topic on `ntfy.sh`.
+2. Enable Google Drive API in your Desktop OAuth client's Google Cloud project.
+   Save the client file as `out/client_secret.json`; the YouTube client can be reused.
+3. Save your topic and sign in to Google once:
+
+```bash
+uv run --locked python report_watch.py --setup --topic YOUR_RANDOM_TOPIC
+uv run --locked python report_watch.py --login
+uv run --locked python report_watch.py --test-notification
+uv run --locked python report_watch.py --watch --interval 300
+```
+
+The first successful poll records a baseline without notifying about old reports. Subsequent
+polls check for changes every five minutes while the process runs. Use `--once` for a single
+check and Ctrl+C to stop watching. Your computer must remain on and connected to the internet.
+
+Google access is limited to Drive metadata read-only. Settings, a separate OAuth token and
+state are stored in `out/.report-watch/` with mode `0600`, in a `0700` directory excluded from Git.
+The existing YouTube token stays unchanged. Add `--folder-id FOLDER_ID` to `--setup` to restrict
+search to one folder. Changing the folder establishes a new baseline. Failed sends are not
+marked as processed, so the next poll retries; ambiguous network failures can cause a duplicate
+notification. Errors are shown in the terminal. The ChatGPT Drive connection does not replace
+this script's separate Google sign-in.
+
+Model file reads validate ownership and a single hard link on the opened descriptor before
+reading text or decoding images. Env/SSH names are normalized across case and separators;
+obvious private-key headers and credential assignments in text/config files are also blocked.
+Content checks are heuristics, not a guarantee that arbitrary files contain no secrets.
+Native Ollama uses the same remote-HTTPS policy as compatible APIs; automatic redirects are
+disabled in chat and diagnostics for both client types.
+
+Project searches (`grep -r PATTERN .`) share read_file's name, owner, link and obvious-secret checks.
+Grep receives checked text rather than paths it could reopen. Reads are capped at 16 KiB, responses
+at 3000 characters. Search skips hidden/service paths and out, checks at most 1000 files and has a
+15-second total timeout. Special files, including FIFOs, are rejected.
+
+External display text is stripped of terminal ESC/OSC, control and bidi characters. YouTube sends
+JSON metadata separately from report text. Automatic image display accepts only known generated
+PNG names. Video titles never enter the system prompt; persisted context contains only video IDs.
+
+Image decoding runs in a separate resource-limited process with an eight-second timeout. Limits:
+10 MiB input, 20 megapixels and 8192 pixels per side. Animated files use the first frame. SVG files
+with DOCTYPE, entities, active content, external references or CSS URLs are rejected. Normal raster
+images and SVGs without these constructs remain supported.

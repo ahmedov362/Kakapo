@@ -33,6 +33,8 @@ from security import (
     save_provider_config,
     validate_provider_url,
 )
+from terminal_text import plain_text
+from terminal_text import safe_print as print
 from tui import (
     CHAT_STYLE,
     chat_input_at_bottom,
@@ -257,7 +259,7 @@ def main():
         bottom_toolbar=lambda: (
             " " + " · ".join(commands) + " "
             if session.default_buffer.text == "/"
-            else f" Чат {chat_file.stem.removeprefix('chat_')} · {brain.MODEL} · последние 6 сообщений · /help "
+            else f" Чат {chat_file.stem.removeprefix('chat_')} · {plain_text(brain.MODEL)} · последние 6 сообщений · /help "
         ),
     ) if interactive else None
 
@@ -435,7 +437,9 @@ def main():
                             }]}
                             reply = SimpleNamespace(message=SimpleNamespace(tool_calls=[call]), assistant_message=assistant)
                         else:
-                            history = [dict(messages[0], content=system_message(SYSTEM, brain) + context.hint()), *messages[1:]]
+                            history = [dict(messages[0], content=system_message(SYSTEM, brain)), *messages[1:]]
+                            if context.context_message():
+                                history.append(context.context_message())
                             reply = brain.ask([*history, *turn], allow_tools=round_num < 8)
                     except KeyboardInterrupt:
                         print("Ответ отменён.")

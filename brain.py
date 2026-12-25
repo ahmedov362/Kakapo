@@ -12,11 +12,17 @@ import re
 import time
 from types import SimpleNamespace
 
-from openai import APITimeoutError, BadRequestError, OpenAI, RateLimitError
+from openai import (
+    APITimeoutError,
+    BadRequestError,
+    DefaultHttpxClient,
+    OpenAI,
+    RateLimitError,
+)
 from rich.console import Console
 from rich.live import Live
 
-from security import provider_api_key
+from security import ollama_endpoint, provider_api_key
 from tui import render_answer, show_stats
 
 console = Console()
@@ -155,7 +161,7 @@ def _ask_ollama(messages, allow_tools=True):
     parts, calls = [], []
     final = None
     try:
-        stream = Client(timeout=timeout).chat(
+        stream = Client(host=ollama_endpoint(), timeout=timeout, follow_redirects=False).chat(
             model=MODEL, messages=messages, think=False, stream=True,
             tools=TOOL_SCHEMAS if allow_tools else None,
         )
@@ -199,7 +205,8 @@ def _ask_openai_compatible(messages, allow_tools=True):
             "KAKAPO_MODEL и при необходимости KAKAPO_API_KEY."
         )
     key = provider_api_key(BACKEND, BASE_URL) or "lm-studio"
-    client = OpenAI(base_url=BASE_URL, api_key=key, timeout=120.0, max_retries=0)
+    client = OpenAI(base_url=BASE_URL, api_key=key, timeout=120.0, max_retries=0,
+                    http_client=DefaultHttpxClient(follow_redirects=False))
     kwargs = {
         "model": MODEL,
         "messages": messages,

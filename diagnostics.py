@@ -4,11 +4,11 @@ import os
 import subprocess
 import sys
 
-from openai import APIError, OpenAI
+from openai import APIError, DefaultHttpxClient, OpenAI
 
 import storage
 import tools
-from security import provider_api_key
+from security import ollama_endpoint, provider_api_key
 
 
 def doctor(brain):
@@ -16,7 +16,9 @@ def doctor(brain):
     try:
         if brain.BACKEND == "ollama":
             from ollama import Client
-            models = {item.model for item in Client(timeout=10).list().models}
+            models = {item.model for item in Client(
+                host=ollama_endpoint(), timeout=10, follow_redirects=False
+            ).list().models}
         else:
             key = provider_api_key(brain.BACKEND, brain.BASE_URL)
             if brain.BACKEND in {"groq", "openrouter"} and not key:
@@ -24,7 +26,8 @@ def doctor(brain):
             if not brain.BASE_URL:
                 raise ValueError("Base URL отсутствует. Запусти /setup.")
             with OpenAI(base_url=brain.BASE_URL, api_key=key or "local",
-                        timeout=10, max_retries=0) as client:
+                        timeout=10, max_retries=0,
+                        http_client=DefaultHttpxClient(follow_redirects=False)) as client:
                 models = {item.id for item in client.models.list()}
         lines.append("OK · сервер отвечает.")
         if brain.MODEL in models or brain.MODEL + ":latest" in models:
