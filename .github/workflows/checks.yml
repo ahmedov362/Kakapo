@@ -27,7 +27,7 @@ jobs:
         continue-on-error: true
         run: uvx pip-audit==2.10.1 --no-deps --disable-pip -r /tmp/requirements.txt
       - name: Reject vulnerabilities other than documented D01
-        # Temporary exception: SECURITY.md. Remove when a patched Pillow is available.
+        # Pillow D01: remove GHSA-rr9w-vmjp-9cg9 exception when a patched version is available.
         run: uvx pip-audit==2.10.1 --no-deps --disable-pip -r /tmp/requirements.txt --ignore-vuln GHSA-rr9w-vmjp-9cg9
   secrets:
     runs-on: ubuntu-latest
