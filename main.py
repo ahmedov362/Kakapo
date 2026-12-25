@@ -24,6 +24,7 @@ from prompt_toolkit.history import DummyHistory, FileHistory
 
 import sessions_update
 import tools
+from security import prepare_private_file, validate_provider_url
 from tui import (
   CHAT_STYLE,
   chat_input_at_bottom,
@@ -94,6 +95,8 @@ def configure_provider():
             base_url = custom_url or default_url
         while backend == "openai" and not base_url:
             base_url = input("Введи Base URL: ").strip()
+        if base_url:
+            validate_provider_url(base_url)
         api_key = ""
         if backend == "openai":
             api_key = getpass.getpass("API-ключ (Enter, если сервер работает без ключа): ").strip()
@@ -104,6 +107,9 @@ def configure_provider():
                 return False
         if not model or (backend == "openai" and not base_url):
             raise SystemExit("Нужно указать модель и Base URL (для custom API).")
+    except ValueError as exc:
+        print(f"Ошибка настройки: {exc}")
+        return False
     except (EOFError, KeyboardInterrupt):
         print("Настройка отменена.")
         return False
@@ -210,7 +216,14 @@ def main():
                 print(f"Повреждённая история сохранена в {backup}. Открыт пустой чат.")
         return f, msgs
 
-    chat_file, messages = load_chat("1")
+    def new_chat():
+        ids = (p.stem.removeprefix("chat_") for p in CHATS_DIR.glob("chat_*.json"))
+        next_id = str(max((int(cid) for cid in ids if cid.isascii() and cid.isdecimal()), default=0) + 1)
+        chat, msgs = load_chat(next_id)
+        sessions_update.atomic_write_json(chat, [])
+        return chat, msgs
+
+    chat_file, messages = new_chat()
     show_banner(brain.BACKEND, brain.MODEL)
     interactive = sys.stdin.isatty() and sys.stdout.isatty()
     from prompt_toolkit.key_binding import KeyBindings
@@ -220,9 +233,11 @@ def main():
     def newline(event):
         event.current_buffer.insert_text("\n")
 
+    history_path = tools.BASE_DIR / ".kakapo_history"
+    prepare_private_file(history_path)
     session = PromptSession(
         key_bindings=keys,
-        history=FileHistory(str(tools.BASE_DIR / ".kakapo_history")),
+        history=FileHistory(str(history_path)),
         completer=SlashCompleter(commands),
         complete_while_typing=True,
         reserve_space_for_menu=0,
@@ -361,11 +376,8 @@ def main():
                         print("YouTube Analytics не завершил отчёт за 180 секунд.")
                     continue
                 elif q == "/new":
-                    ids = (p.stem.removeprefix("chat_") for p in CHATS_DIR.glob("chat_*.json"))
-                    next_id = str(max((int(cid) for cid in ids if cid.isascii() and cid.isdecimal()), default=0) + 1)
-                    chat_file, messages = load_chat(next_id)
-                    sessions_update.atomic_write_json(chat_file, [])
-                    print(f"Создан новый чат #{next_id}")
+                    chat_file, messages = new_chat()
+                    print(f"Создан новый чат #{chat_file.stem.removeprefix('chat_')}")
                     continue
                 elif q.startswith("/del "):
                     cid = q.split(maxsplit=1)[1].strip()
@@ -379,8 +391,8 @@ def main():
                         (tools.OUT_DIR / ".sessions" / "videos" / (target.stem + ".json")).unlink(missing_ok=True)
                         print(f"Чат #{cid} удалён")
                         if chat_file == target:
-                            chat_file, messages = load_chat("1")
-                            print("Переключено на чат #1")
+                            chat_file, messages = new_chat()
+                            print(f"Открыт новый чат #{chat_file.stem.removeprefix('chat_')}")
                     else:
                         print(f"Чат #{cid} не найден")
                     continue

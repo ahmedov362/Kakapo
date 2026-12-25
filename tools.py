@@ -3,6 +3,7 @@ import os
 import re
 import shlex
 import shutil
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -30,7 +31,7 @@ def show_any_image(path: str | Path, width: int = 55) -> str:
         статус выполнения или текст ошибки
     """
     try:
-        file_path = (BASE_DIR / Path(path).expanduser())
+        file_path = checked_read_path(path)
 
         if not file_path.exists():
             return f"Ошибка: файл не найден ({file_path})"
@@ -61,22 +62,72 @@ def show_any_image(path: str | Path, width: int = 55) -> str:
 
         return "Картинка успешно выведена"
 
+    except PermissionError:
+        return "Отказано в доступе"
     except Exception as e:  # noqa: BLE001 — граница сторонних библиотек изображений
         return f"Ошибка при открытии изображения: {e}"
 
-def protected_name(path: Path) -> bool:
-    name = path.name.casefold()
-    split_name = re.sub(r"([a-z])([A-Z])", r"\1_\2", path.name).casefold()
-    words = re.findall(r"[a-z]+", split_name)
-    joined = "".join(words)
-    protected = {"secret", "secrets", "token", "tokens", "password", "passwords",
-                 "credentials", "apikey", "passwd", "privatekey", "keyfile"}
-    compounds = ("apikey", "secretkey", "accesstoken", "refreshtoken", "privatekey",
-                 "accesskey", "keyfile", "mytoken")
-    return (name in {"env", ".gitignore", "id_rsa", "id_ed25519", "id_dsa", "id_ecdsa"}
-            or name.startswith(".env") or any(word in protected for word in words)
-            or any(part in joined for part in compounds))
+PROTECTED_KEY_NAMES = frozenset({"id_rsa", "id_ed25519", "id_dsa", "id_ecdsa"})
+PROTECTED_NAMES = PROTECTED_KEY_NAMES | frozenset({
+    "env", ".gitignore", ".npmrc", ".git", ".pypirc", ".netrc",
+    ".gitconfig", ".kakapo_history", "profile.txt", ".chats", ".sessions",
+    ".aws", ".ssh", ".gnupg",
+})
+PROTECTED_SUFFIXES = frozenset({".pem", ".key", ".p12", ".pfx", ".jks"})
+PROTECTED_WORDS = frozenset({
+    "secret", "secrets", "token", "tokens", "password", "passwords",
+    "credential", "credentials", "apikey", "passwd", "privatekey", "keyfile", "key",
+})
+PROTECTED_COMPOUNDS = frozenset({
+    "apikey", "secretkey", "accesstoken", "refreshtoken", "privatekey",
+    "accesskey", "keyfile", "mytoken",
+})
 
+
+def protected_name(path: Path) -> bool:
+    """Проверяет все компоненты пути по именам, словам и составным именам.
+
+    Регистр, разделители и цифры не мешают распознаванию секретных имён.
+    Составные имена совпадают только на границах слов, а не внутри них.
+    Эта эвристика не проверяет содержимое файлов и не разрешает симлинки.
+    """
+    for part in path.parts:
+        name = part.casefold()
+        if (name in PROTECTED_NAMES or name.startswith(".env") or name.endswith(".env")
+                or PROTECTED_SUFFIXES.intersection(Path(name).suffixes)
+                or name.startswith(tuple(PROTECTED_KEY_NAMES))):
+            return True
+        split_name = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1_\2", part)
+        split_name = re.sub(r"([a-z])([A-Z])", r"\1_\2", split_name)
+        words = re.findall(r"[a-z]+", split_name.casefold())
+        if PROTECTED_WORDS.intersection(words):
+            return True
+        if any(
+            "".join(words[start:end]) in PROTECTED_COMPOUNDS
+            for start in range(len(words))
+            for end in range(start + 1, min(start + 3, len(words)) + 1)
+        ):
+            return True
+    return False
+
+
+
+def checked_read_path(path: str | Path) -> Path:
+    """Apply the same path policy before reading text or images."""
+    requested = BASE_DIR / Path(path).expanduser()
+    resolved = requested.resolve()
+    if protected_name(requested) or protected_name(resolved):
+        raise PermissionError("Отказано в доступе")
+    if not resolved.is_relative_to(BASE_DIR.resolve()):
+        try:
+            answer = input(
+                f"Путь вне каталога проекта ({resolved}). Разрешить чтение? [N/y] "
+            ).strip().lower()
+        except (EOFError, KeyboardInterrupt):
+            raise PermissionError("Отказано в доступе") from None
+        if answer != "y":
+            raise PermissionError("Отказано в доступе")
+    return resolved
 
 
 def read_file(path):
@@ -92,30 +143,16 @@ def read_file(path):
         Содержимое, отказ или ошибка.
     """
     try:
-        full_path = (BASE_DIR / Path(path).expanduser()).resolve()
-        base_dir = BASE_DIR.resolve()
-
-        if protected_name(full_path):
-            return "Отказано в доступе"
-
-        if not full_path.is_relative_to(base_dir):
-            try:
-                answer = input(
-                    f"Путь вне каталога проекта ({full_path}). "
-                    "Разрешить чтение? [N/y] "
-                ).strip().lower()
-            except (EOFError, KeyboardInterrupt):
-                return "Отказано в доступе"
-
-            if answer != "y":
-                return "Пользователь отказал в чтении"
+        full_path = checked_read_path(path)
 
         content = full_path.read_text(encoding="utf-8")
         if len(content) > 3000:
             content = content[:3000] + f"\n...(обрезано, всего {len(content)} символов)"
         return content
 
-    except (FileNotFoundError, PermissionError, UnicodeDecodeError) as e:
+    except PermissionError:
+        return "Отказано в доступе"
+    except (FileNotFoundError, UnicodeDecodeError) as e:
         return str(e)
     except (OSError, RuntimeError) as e:
         return f"Ошибка пути: {e}"
@@ -195,28 +232,54 @@ def write_file(path: str, content: str, mode: Literal["w", "a"] = "w") -> str:
     if mode not in ("w", "a"):
         return "Ошибка: параметр mode должен быть 'w' или 'a'"
 
-    p = (BASE_DIR / Path(path).expanduser()).resolve()
-    allowed_dirs = (
-        OUT_DIR,
-    )
-
-    if not any(p.is_relative_to(d.resolve()) for d in allowed_dirs):
-        return "Запись разрешена только в каталоге out/."
-
-    if any(p.is_relative_to(OUT_DIR / directory) for directory in (".chats", ".sessions")):
-        return "Служебный каталог Kakapo защищён от записи."
-
     try:
-        if protected_name(p):
+        requested = BASE_DIR / Path(path).expanduser()
+        root = BASE_DIR.resolve()
+        output = root / "out"
+        # OUT_DIR must identify the fixed output directory, never a new trust root.
+        if OUT_DIR != BASE_DIR / "out" or output.is_symlink():
+            return "Каталог out/ не должен быть симлинком."
+        if protected_name(requested):
             return "Отказано в доступе"
-
-        p.parent.mkdir(parents=True, exist_ok=True)
-
-        with p.open(mode, encoding="utf-8") as f:
-            f.write(content)
+        # Keep lexical components: resolving first could hide a symlink.
+        relative = requested.relative_to(BASE_DIR / "out")
+        if not relative.parts or any(part in {".", ".."} for part in relative.parts):
+            return "Запись разрешена только в каталоге out/."
+        resolved = requested.resolve()
+        if not resolved.is_relative_to(output):
+            return "Запись разрешена только в каталоге out/."
+        if protected_name(resolved):
+            return "Отказано в доступе"
+        # Anchor traversal to directory descriptors; reject replaced/symlinked components.
+        flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+        directory_fd = os.open(root, flags)
+        try:
+            for component in ("out", *relative.parts[:-1]):
+                try:
+                    os.mkdir(component, mode=0o700, dir_fd=directory_fd)
+                except FileExistsError:
+                    pass
+                next_fd = os.open(component, flags, dir_fd=directory_fd)
+                os.close(directory_fd)
+                directory_fd = next_fd
+            file_flags = os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK
+            if mode == "a":
+                file_flags |= os.O_APPEND
+            fd = os.open(relative.name, file_flags, 0o600, dir_fd=directory_fd)
+            with os.fdopen(fd, "a" if mode == "a" else "w", encoding="utf-8") as handle:
+                info = os.fstat(handle.fileno())
+                if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                    return "Отказано в доступе"
+                if mode == "w":
+                    handle.truncate(0)
+                handle.write(content)
+        finally:
+            os.close(directory_fd)
         action = "дописано" if mode == "a" else "записано"
-        return f"OK: {action} {len(content)} символов в {p}"
-    except OSError as e:
+        return f"OK: {action} {len(content)} символов в {resolved}"
+    except ValueError:
+        return "Запись разрешена только в каталоге out/."
+    except (OSError, RuntimeError) as e:
         return f"Ошибка записи файла: {e}"
 
 
@@ -224,7 +287,7 @@ def write_file(path: str, content: str, mode: Literal["w", "a"] = "w") -> str:
 def shell(command: str) -> str:
     """Выполняет безопасную shell-команду и возвращает вывод.
 
-    Разрешены только: ls, pwd, date, echo whoami.
+    Без подтверждения: ls, pwd, whoami без аргументов и echo.
     Остальные команды требуют интерактивного подтверждения, если они не заблокированы.
     Вывод усекается до 2000 символов. Выполняется из папки Kakapo/.
 
@@ -266,7 +329,6 @@ def shell(command: str) -> str:
 
 
     try:
-        allowed_commands = ["ls","pwd","date","echo","whoami"]
         lexer = shlex.shlex(command, posix=True, punctuation_chars="|&;<>")
         lexer.whitespace_split = True
         lexer.commenters = ""
@@ -298,9 +360,10 @@ def shell(command: str) -> str:
             and any(re.fullmatch(r"-[A-Za-z]*[rR][A-Za-z]*", arg) for arg in cmd[1:])
         ):
             return "Этот флаг нельзя использовать!"
-        if not sys.stdin.isatty() and cmd[0] not in allowed_commands:
+        automatic = cmd[0] == "echo" or cmd in (["ls"], ["pwd"], ["whoami"])
+        if not sys.stdin.isatty() and not automatic:
             return "Для подтверждения команды нужен интерактивный терминал."
-        if (cmd[0] not in allowed_commands or (cmd[0] == "ls" and len(cmd) > 1)) and not confirm_command(approval_command, BASE_DIR, search_note):
+        if not automatic and not confirm_command(approval_command, BASE_DIR, search_note):
             return "Пользователь отказал в выполнении команды."
 
         r = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=15, cwd=BASE_DIR, check=False)

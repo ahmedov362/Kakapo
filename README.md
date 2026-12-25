@@ -28,6 +28,8 @@ Use `./install.sh --no-run` to install without opening the chat. Running the ins
 
 Ollama responses use a 600-second timeout by default. Set `KAKAPO_OLLAMA_TIMEOUT` in seconds for slower local models.
 
+Each launch starts a new chat. Open saved conversations explicitly with `/chat <number>` or `/chats`. Remote API URLs require HTTPS; HTTP is supported only for localhost and loopback IPs.
+
 Title searches consume YouTube Data API quota. A video link or ID skips the search request. Transient API failures are retried up to twice with backoff.
 
 Set `KAKAPO_MAX_TOKENS` to configure the maximum response length for OpenAI-compatible providers, including Groq. The default is 4096 tokens.
