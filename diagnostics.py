@@ -6,6 +6,7 @@ import sys
 
 from openai import APIError, OpenAI
 
+import storage
 import tools
 from security import provider_api_key
 
@@ -43,7 +44,7 @@ def doctor(brain):
         lines.append("YouTube · нет авторизации. Настрой out/client_secret.json и запусти /report.")
     else:
         try:
-            data = json.loads(token.read_text(encoding="utf-8"))
+            data = json.loads(storage.read_text(token, root=tools.BASE_DIR, private=True))
             if not isinstance(data, dict) or not data.get("refresh_token"):
                 raise ValueError
             result = subprocess.run(

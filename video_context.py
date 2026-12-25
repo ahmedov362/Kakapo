@@ -1,7 +1,7 @@
 """Контекст выбора видео, отдельный для каждого чата."""
 import re
 
-from sessions_update import atomic_write_json
+from storage import PROJECT_ROOT, atomic_write_json, read_text
 
 VIDEO = re.compile(r"https://youtu\.be/([\w-]{11})")
 
@@ -18,13 +18,14 @@ def video_request(question):
 
 
 class VideoContext:
-    def __init__(self, path):
+    def __init__(self, path, *, root=PROJECT_ROOT):
         self.path = path
+        self.root = root
         self.pending = None
         self.recent = []
         try:
             import json
-            data = json.loads(path.read_text())
+            data = json.loads(read_text(path, root=self.root, private=True))
             self.recent = [v for v in data.get("recent", []) if
                            isinstance(v, dict) and re.fullmatch(r"[\w-]{11}", v.get("id", ""))][:2]
         except (OSError, ValueError, TypeError, AttributeError):
@@ -45,7 +46,7 @@ class VideoContext:
 
     def remember(self, video):
         self.recent = [video, *[v for v in self.recent if v["id"] != video["id"]]][:2]
-        atomic_write_json(self.path, {"recent": self.recent})
+        atomic_write_json(self.path, {"recent": self.recent}, root=self.root)
 
     def receive(self, args, result):
         marker = "\nKAKAPO_VIDEO_SELECTION\n"

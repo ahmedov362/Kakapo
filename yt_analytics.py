@@ -19,6 +19,7 @@ from html import unescape
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+import storage
 from sessions_update import atomic_write_json
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -35,7 +36,10 @@ def main():
     from google_auth_oauthlib.flow import InstalledAppFlow
     from googleapiclient.discovery import build
 
-    HERE.mkdir(parents=True, exist_ok=True)
+    try:
+        storage.ensure_directory(HERE, root=BASE_DIR)
+    except OSError:
+        raise SystemExit("Небезопасный каталог out/: симлинки запрещены.") from None
     CLIENT = HERE / "client_secret.json"
     TOKEN = HERE / "token.json"
     SCOPES = [
@@ -88,10 +92,18 @@ def main():
     start, end = start_date.isoformat(), end_date.isoformat()
 
     creds = None
-    if TOKEN.exists():
-        TOKEN.chmod(0o600)
+    try:
+        raw_token = storage.read_text(TOKEN, root=BASE_DIR, private=True)
+    except FileNotFoundError:
+        raw_token = None
+    except OSError:
+        parser.exit(2, "Небезопасный файл OAuth-токена: проверь владельца и отсутствие ссылок.\n")
+    if raw_token is not None:
         try:
-            creds = Credentials.from_authorized_user_file(str(TOKEN), SCOPES)
+            token_data = json.loads(raw_token)
+            if not isinstance(token_data, dict):
+                raise ValueError("ожидался объект JSON")
+            creds = Credentials.from_authorized_user_info(token_data, SCOPES)
         except (ValueError, KeyError, TypeError) as exc:
             parser.exit(2, f"Файл OAuth-токена повреждён. Переименуй {TOKEN} и снова запусти /report для входа. ({type(exc).__name__})\n")
     if creds and not creds.has_scopes(SCOPES):
@@ -104,11 +116,23 @@ def main():
         except RefreshError:
             creds = None
     if not creds or not creds.valid:
-        if args.no_browser or not CLIENT.is_file():
+        if args.no_browser:
             parser.exit(2, "Настрой OAuth (out/client_secret.json) и выполни /report вручную, чтобы подтвердить доступ.\n")
-        flow = InstalledAppFlow.from_client_secrets_file(str(CLIENT), SCOPES)
+        try:
+            client_data = json.loads(storage.read_text(CLIENT, root=BASE_DIR, private=True))
+            flow = InstalledAppFlow.from_client_config(client_data, SCOPES)
+        except (OSError, ValueError, TypeError, AttributeError):
+            parser.exit(2, "Проверь out/client_secret.json: требуется обычный файл OAuth-клиента без ссылок.\n")
         creds = flow.run_local_server(port=0)
         atomic_write_json(TOKEN, json.loads(creds.to_json()))
+
+    def save_table(frame, path):
+        with storage.private_writer(path, root=BASE_DIR) as handle:
+            frame.to_csv(handle, index=False)
+
+    def save_chart(path):
+        with storage.private_writer(path, root=BASE_DIR, binary=True) as handle:
+            plt.savefig(handle, format="png")
 
     yt = build("youtube", "v3", credentials=creds)
     analytics = build("youtubeAnalytics", "v2", credentials=creds)
@@ -167,7 +191,7 @@ def main():
                 total_views = d.get("statistics", {}).get("viewCount", "?")
                 print(f"- {title}")
                 print(f"    за период: {int(r['views'])} пр. | {int(r['estimatedMinutesWatched'])} мин | среднее {int(r['averageViewDuration'])}с | всего: {total_views} | https://youtu.be/{vid}")
-            dfv.to_csv(HERE / "top_videos.csv", index=False)
+            save_table(dfv, HERE / "top_videos.csv")
             print(f"Топ сохранён: {HERE / 'top_videos.csv'}")
             titles = [det_map.get(str(video_id), {}).get("snippet", {}).get("title", str(video_id))[:42]
                       for video_id in dfv["video"]]
@@ -177,7 +201,7 @@ def main():
             plt.title(f"Топ видео: {start} .. {end}")
             top_chart = HERE / "top_videos.png"
             plt.tight_layout()
-            plt.savefig(top_chart)
+            save_chart(top_chart)
             plt.close()
             print(f"График: {top_chart}")
         else:
@@ -295,7 +319,7 @@ def main():
             )[1] for offset in range(args.days)],
         })
         names = {item["id"]: item["snippet"]["title"] for item in details.get("items", [])}
-        frame.to_csv(HERE / "video_comparison.csv", index=False)
+        save_table(frame, HERE / "video_comparison.csv")
         for video_id, column in ((video_a, "video_a"), (video_b, "video_b")):
             views = int(frame[f"{column}_views"].sum())
             minutes = int(frame[f"{column}_minutes"].sum())
@@ -306,7 +330,7 @@ def main():
         )
         chart.legend([names[video_a], names[video_b]])
         plt.tight_layout()
-        plt.savefig(HERE / "video_comparison.png")
+        save_chart(HERE / "video_comparison.png")
         plt.close()
         print(f"Сравнение CSV: {HERE / 'video_comparison.csv'}")
         print(f"График: {HERE / 'video_comparison.png'}")
@@ -361,13 +385,13 @@ def main():
             print("API не вернул данные за период.")
         else:
             daily = pd.DataFrame(rows, columns=["day", "views", "estimatedMinutesWatched"])
-            daily.to_csv(HERE / "daily_analytics.csv", index=False)
+            save_table(daily, HERE / "daily_analytics.csv")
             daily.set_index("day")["views"].plot(
                 figsize=(9, 5), xlabel="Дата", ylabel="Просмотры", title=f"Просмотры по дням: {start} .. {end}",
             )
             plt.tight_layout()
             daily_path = HERE / "daily_analytics.png"
-            plt.savefig(daily_path)
+            save_chart(daily_path)
             plt.close()
             print(f"Таблица: {HERE / 'daily_analytics.csv'}")
             print(f"График: {daily_path}")
@@ -393,7 +417,7 @@ def main():
 
     df = traffic_sources(start, end)
     if not df.empty:
-        df.to_csv(HERE / "traffic_sources.csv", index=False)
+        save_table(df, HERE / "traffic_sources.csv")
         print(df.to_string(index=False))
     else:
         print("Нет данных по источникам за период.")
@@ -416,7 +440,7 @@ def main():
                 )
                 comparison[f"{metric}_change"] = comparison[current_column] - comparison[previous_column]
             comparison = comparison.sort_values("views_current", ascending=False)
-            comparison.to_csv(HERE / "traffic_comparison.csv", index=False)
+            save_table(comparison, HERE / "traffic_comparison.csv")
             print(comparison.rename(columns={
                 source: "Источник", "views_current": "Сейчас", "views_previous": "Раньше",
                 "views_change": "Разница", "estimatedMinutesWatched_change": "Разница, мин",
@@ -441,7 +465,7 @@ def main():
 
     if chart is not None:
         plt.tight_layout()
-        plt.savefig(chart)
+        save_chart(chart)
         plt.close()
         print(f"График: {chart}")
         if args.show_chart:

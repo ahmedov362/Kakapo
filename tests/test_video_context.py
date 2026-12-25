@@ -19,19 +19,19 @@ class VideoContextTests(unittest.TestCase):
 
     def test_choice_resumes_original_call_without_search(self):
         with tempfile.TemporaryDirectory() as tmp:
-            context = VideoContext(Path(tmp) / "chat.json")
+            context = VideoContext(Path(tmp) / "chat.json", root=Path(tmp))
             args = {"days": 7, "video_id": "описание", "all_time": False}
             context.receive(args, OPTIONS)
             tool = Mock(return_value="готово")
             tool(**context.choose("2"))
             tool.assert_called_once_with(days=7, video_id="bbbbbbbbbbb", all_time=False)
             self.assertIsNone(context.pending)
-            loaded = VideoContext(context.path)
+            loaded = VideoContext(context.path, root=Path(tmp))
             self.assertEqual(loaded.recent[0]["id"], "bbbbbbbbbbb")
 
     def test_bad_number_keeps_options(self):
         with tempfile.TemporaryDirectory() as tmp:
-            context = VideoContext(Path(tmp) / "chat.json")
+            context = VideoContext(Path(tmp) / "chat.json", root=Path(tmp))
             context.receive({}, OPTIONS)
             for value in ("0", "3", "9" * 100):
                 with self.assertRaises(ValueError):
@@ -40,7 +40,7 @@ class VideoContextTests(unittest.TestCase):
 
     def test_second_video_keeps_resolved_first_and_period(self):
         with tempfile.TemporaryDirectory() as tmp:
-            context = VideoContext(Path(tmp) / "chat.json")
+            context = VideoContext(Path(tmp) / "chat.json", root=Path(tmp))
             result = "KAKAPO_RESOLVED_VIDEO=ccccccccccc\nKAKAPO_SELECTION_FIELD=second_video\n" + OPTIONS
             context.receive({"report": "video-compare", "days": 7, "video_id": "first",
                              "second_video": "second"}, result)
@@ -51,8 +51,8 @@ class VideoContextTests(unittest.TestCase):
 
     def test_context_isolated_and_remembers_two_videos(self):
         with tempfile.TemporaryDirectory() as tmp:
-            first = VideoContext(Path(tmp) / "1.json")
-            second = VideoContext(Path(tmp) / "2.json")
+            first = VideoContext(Path(tmp) / "1.json", root=Path(tmp))
+            second = VideoContext(Path(tmp) / "2.json", root=Path(tmp))
             for video in ("aaaaaaaaaaa", "bbbbbbbbbbb"):
                 first.receive({}, f"Подтверждённое видео: Название — https://youtu.be/{video}")
             self.assertIn("bbbbbbbbbbb", first.hint())

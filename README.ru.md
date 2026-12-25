@@ -24,7 +24,7 @@
 
 ![Отчёт сравнения периодов](docs/period-comparison.png)
 
-Для установки без запуска чата используй `./install.sh --no-run`. Повторная установка сохраняет провайдера и ключ. Команда `uv sync` при необходимости скачает Python 3.14. Версию показывает `kakapo --version`, Alt+Enter вставляет новую строку. Одноимённые CSV и PNG перезаписываются при следующем отчёте. Статус локальных сессий показывает `python sessions_update.py status`.
+Для установки без запуска чата используй `./install.sh --no-run`. Повторная установка сохраняет провайдера и ключ. Команда `uv sync --locked` при необходимости скачает Python 3.14. Версию показывает `kakapo --version`, Alt+Enter вставляет новую строку. Одноимённые CSV и PNG перезаписываются при следующем отчёте. Статус локальных сессий показывает `python sessions_update.py status`.
 
 Таймаут ответа Ollama по умолчанию составляет 600 секунд. Для медленных локальных моделей можно задать большее значение через `KAKAPO_OLLAMA_TIMEOUT` в секундах.
 
@@ -61,11 +61,11 @@ cd Kakapo
 bash install.sh
 ```
 
-Установщик проверит или установит ImageMagick и `uv`, предложит выбрать Ollama или Groq, установит зависимости, создаст команду `~/.local/bin/kakapo` и запустит Kakapo.
+Сначала установи `uv` через пакетный менеджер или проверенный дистрибутив. Установщик проверит или установит ImageMagick, предложит выбрать Ollama или Groq, установит зависимости из lock-файла, создаст команду `~/.local/bin/kakapo` и запустит Kakapo. Скачанные скрипты установки больше не выполняются.
 
 ### Ollama
 
-Установщик поставит Ollama, включит её службу `systemd` и загрузит модель `qwen3:8b`. Нужны `systemd`, интернет и достаточно места для модели.
+Сначала установи Ollama отдельно. Установщик включит её службу `systemd` и загрузит модель `qwen3:8b`. Нужны `systemd`, интернет и достаточно места для модели.
 
 ### Groq
 
@@ -81,7 +81,7 @@ bash install.sh
 
 ### Ручной запуск
 
-Если ImageMagick и `uv` уже доступны, выполни `uv sync`, затем `uv run python main.py` из папки проекта. При первом запуске без сохранённой конфигурации появится меню провайдеров. Для Ollama без systemd отдельно запусти `ollama serve` и загрузи модель командой `ollama pull qwen3:8b`.
+Если ImageMagick и `uv` уже доступны, выполни `uv sync --locked`, затем `uv run --locked python main.py` из папки проекта. При первом запуске без сохранённой конфигурации появится меню провайдеров. Для Ollama без systemd отдельно запусти `ollama serve` и загрузи модель командой `ollama pull qwen3:8b`.
 
 ## Провайдеры и модели по умолчанию
 
@@ -93,7 +93,7 @@ bash install.sh
 Для OpenAI-совместимых API доступны пресеты `lmstudio`, `ollama-openai`, `groq` и `openrouter`, а также универсальный `openai`. Например, для LM Studio:
 
 ```bash
-KAKAPO_BACKEND=lmstudio KAKAPO_MODEL="имя-загруженной-модели" uv run python main.py
+KAKAPO_BACKEND=lmstudio KAKAPO_MODEL="имя-загруженной-модели" uv run --locked python main.py
 ```
 
 Для Ollama через совместимый HTTP API: `KAKAPO_BACKEND=ollama-openai KAKAPO_MODEL=qwen3:8b`. Для OpenRouter: `KAKAPO_BACKEND=openrouter KAKAPO_MODEL=<идентификатор-модели>`, ключ вводится при первом запуске или задаётся как `KAKAPO_API_KEY`. Groq сохраняет совместимость с `GROQ_API_KEY`.
@@ -136,7 +136,7 @@ Kakapo использует YouTube Data API v3 и YouTube Analytics API v2.
 Запусти отчёт из папки проекта:
 
 ```bash
-uv run python yt_analytics.py 28
+uv run --locked python yt_analytics.py 28
 ```
 
 По умолчанию отчёт охватывает 28 дней. Используй `/report 365` для года или `/report all` для всей истории канала. Если данные доступны, отчёты сохраняются в `out/`:
@@ -152,17 +152,17 @@ uv run python yt_analytics.py 28
 Примеры запуска из терминала:
 
 ```bash
-uv run python yt_analytics.py --all-time
-uv run python yt_analytics.py --section daily --video VIDEO_ID --all-time
-uv run python yt_analytics.py 7 --section video-compare --video VIDEO_A --video-b VIDEO_B
-uv run python yt_analytics.py --section daily --from-date 2026-11-01 --to-date 2026-11-30
+uv run --locked python yt_analytics.py --all-time
+uv run --locked python yt_analytics.py --section daily --video VIDEO_ID --all-time
+uv run --locked python yt_analytics.py 7 --section video-compare --video VIDEO_A --video-b VIDEO_B
+uv run --locked python yt_analytics.py --section daily --from-date 2026-11-01 --to-date 2026-11-30
 ```
 
 Для сравнения оба ролика должны набрать указанное число полных дней. Сравнения используют число дней, остальные отчёты также принимают даты или `--all-time`.
 
 ## Безопасность и локальные данные
 
-- `profile.txt` рядом с `main.py` можно создать для персонализации. Kakapo добавляет его содержимое в системное сообщение и отправляет выбранному провайдеру вместе с запросом. Храни в профиле только то, чем готов поделиться с этим провайдером.
+- `profile.txt` рядом с `main.py` можно создать для персонализации. Kakapo автоматически добавляет его только для локальных провайдеров. Передача удалённому провайдеру требует явного `KAKAPO_SHARE_PROFILE=1`.
 - В `out/.chats/` сохраняются до шести последних текстовых сообщений на чат, включая финальный ответ. Последний запрос также записывается в `out/.sessions/current.json`.
 - Инструмент `write_file` разрешает запись только в `out/`.
 - `read_file` блокирует имена файлов, содержащие слова `secret`, `token`, `password`, `.env` или `.gitignore`.
@@ -183,3 +183,13 @@ uv run python yt_analytics.py --section daily --from-date 2026-11-01 --to-date 2
 ## Лицензия
 
 Kakapo распространяется по лицензии [GNU Affero General Public License v3.0](LICENSE). Программа предоставляется «как есть», без гарантий.
+
+Модельным инструментам запрещено читать известные файлы и каталоги с учётными данными.
+Другие скрытые пути, конфиги и незнакомые типы файлов требуют подтверждения в терминале;
+переданный через pipe ответ `y` чтение не разрешает. Для чатов, сессий, OAuth-данных и отчётов
+симлинки запрещены. Права существующих выходных файлов при записи приводятся к `0600`.
+
+`profile.txt` автоматически включается только для локальных провайдеров. Чтобы явно разрешить
+его передачу удалённой модели, задай `KAKAPO_SHARE_PROFILE=1`. Изменение провайдера через
+`/setup` снова отключает передачу профиля удалённой модели. Сохранённые настройки разбираются как данные, а не исполняются
+как shell-код; каталог настроек и файл должны иметь права `0700` и `0600` соответственно.

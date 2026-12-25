@@ -2,9 +2,66 @@
 
 import ipaddress
 import os
+import shlex
 import stat
 from pathlib import Path
 from urllib.parse import urlsplit
+
+import storage
+
+CONFIG_KEYS = frozenset({
+    "KAKAPO_BACKEND", "KAKAPO_MODEL", "KAKAPO_BASE_URL", "KAKAPO_API_KEY",
+    "GROQ_API_KEY", "KAKAPO_SETUP_REQUIRED", "KAKAPO_SHARE_PROFILE",
+})
+
+
+def local_endpoint(url: str) -> bool:
+    host = urlsplit(url if "://" in url else "http://" + url).hostname
+    try:
+        return ipaddress.ip_address(host or "").is_loopback
+    except ValueError:
+        return host == "localhost"
+
+
+def profile_allowed(backend: str, url: str) -> bool:
+    if os.environ.get("KAKAPO_SHARE_PROFILE") == "1":
+        return True
+    endpoint = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434") if backend == "ollama" else url
+    return local_endpoint(endpoint)
+
+
+def load_provider_config(path: Path) -> dict[str, str]:
+    with storage.parent_directory(path, root=Path("/")) as (directory, name):
+        parent = os.fstat(directory)
+        if parent.st_uid != os.getuid() or stat.S_IMODE(parent.st_mode) & 0o077:
+            raise PermissionError("Каталог настроек должен принадлежать вам и иметь права 0700.")
+        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+        with os.fdopen(fd, encoding="utf-8") as handle:
+            info = os.fstat(handle.fileno())
+            storage.check_regular(info)
+            if stat.S_IMODE(info.st_mode) & 0o077:
+                raise PermissionError("Файл настроек должен иметь права 0600.")
+            lines = handle.read().splitlines()
+    values = {}
+    for line in lines:
+        parts = shlex.split(line, comments=True)
+        if not parts:
+            continue
+        if len(parts) != 2 or parts[0] != "export" or "=" not in parts[1]:
+            raise ValueError("Настройки должны содержать только export ИМЯ=значение.")
+        key, value = parts[1].split("=", 1)
+        if key not in CONFIG_KEYS:
+            raise ValueError("Неизвестный параметр в настройках.")
+        values[key] = value
+    return values
+
+
+def save_provider_config(path: Path, values: dict[str, str]) -> None:
+    if values.keys() - CONFIG_KEYS:
+        raise ValueError("Неизвестный параметр в настройках.")
+    storage.ensure_directory(path.parent, root=Path("/"))
+    with storage.private_writer(path, root=Path("/")) as handle:
+        handle.write("".join(f"export {key}={shlex.quote(value)}\n" for key, value in values.items()))
 
 
 def validate_provider_url(url: str) -> None:

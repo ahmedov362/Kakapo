@@ -13,6 +13,8 @@ from rich.markdown import Markdown
 from rich.panel import Panel
 from rich.text import Text
 
+import storage
+
 LOGO = """████    ████  ████████      ████    ████    ████████    ██████████      ████████
 ████  ████    ████    ████  ████  ████    ████    ████  ████    ████  ████    ████
 ████████      ████    ████  ████████      ████    ████  ████    ████  ████    ████
@@ -118,7 +120,8 @@ def show_banner(backend: str, model: str) -> None:
 
 
 def select_chat(current: Path) -> Path | None:
-    paths = {current, *current.parent.glob("chat_*.json")}
+    paths = {current, *(current.parent / name for name in storage.list_directory(current.parent)
+                        if name.startswith("chat_") and name.endswith(".json"))}
     ids = {p: p.stem.removeprefix("chat_") for p in paths}
     ordered = sorted(paths, key=lambda p: (len(ids[p]), ids[p]))
     options = [
