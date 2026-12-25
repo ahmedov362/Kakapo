@@ -192,8 +192,8 @@ class ImageLimitsTests(unittest.TestCase):
     def test_benign_svg_still_decodes_when_imagemagick_is_available(self):
         data = b'<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="green"/></svg>'
         result = self.worker(data)
-        if b"ImportError" in result.stderr:
-            self.skipTest("Optional ImageMagick library is unavailable")
+        if any(error in result.stderr for error in (b"ImportError", b"MissingDelegateError")):
+            self.skipTest("Optional ImageMagick SVG delegate is unavailable")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(result.stdout.startswith(b"\x89PNG"))
 
