@@ -10,6 +10,16 @@
 
 Kakapo is an open-source AI agent for the Linux terminal. Chat with local models through Ollama or LM Studio, or connect Groq, OpenRouter, or another OpenAI-compatible endpoint. Use Kakapo to read project files, run approved commands, and generate YouTube Analytics reports from the command line.
 
+## In honour of the kākāpō
+
+This project is named in honour of the **kākāpō**, a nocturnal, flightless parrot found only in New Zealand. It is the world's heaviest parrot species and is critically endangered.
+
+- **325 birds** in the official count published on **1 September 2026**; source checked on 25 December 2026.
+- The recovery programme began in **1995 with just 51 birds**. In 2026, **90 chicks** joined the official population.
+- Predators, disease and low hatching success still threaten the species. Protected habitats and conservation work are essential to its survival.
+
+[Population update — Department of Conservation](https://www.doc.govt.nz/news/media-releases/2026-media-releases/kakapo-population-reaches-new-milestone/) · [About the bird](https://www.doc.govt.nz/kakapo/) · [Kākāpō Recovery](https://www.doc.govt.nz/our-work/kakapo-recovery/)
+
 ## Screenshots
 
 ### Terminal interface
