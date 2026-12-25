@@ -55,14 +55,20 @@ def check_regular(info: os.stat_result) -> None:
         raise PermissionError("Требуется обычный файл текущего пользователя без ссылок.")
 
 
-def read_text(path: Path, *, root: Path = PROJECT_ROOT, private: bool = False) -> str:
+@contextmanager
+def open_reader(path: Path, *, root: Path = PROJECT_ROOT):
     with parent_directory(path, root=root) as (directory, name):
         fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
-        with os.fdopen(fd, encoding="utf-8") as handle:
+        with os.fdopen(fd, "rb") as handle:
             check_regular(os.fstat(handle.fileno()))
-            if private:
-                os.fchmod(handle.fileno(), 0o600)
-            return handle.read()
+            yield handle
+
+
+def read_text(path: Path, *, root: Path = PROJECT_ROOT, private: bool = False) -> str:
+    with open_reader(path, root=root) as handle:
+        if private:
+            os.fchmod(handle.fileno(), 0o600)
+        return handle.read().decode("utf-8")
 
 
 @contextmanager

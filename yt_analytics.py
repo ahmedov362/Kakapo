@@ -10,10 +10,12 @@
 Аргумент: N — число дней (по умолчанию 28). Для всей истории используй --all-time.
 """
 import argparse
+import io
 import json
 import re
 import sys
 import unicodedata
+from contextlib import redirect_stdout
 from datetime import date, timedelta
 from html import unescape
 from pathlib import Path
@@ -21,10 +23,12 @@ from urllib.parse import parse_qs, urlsplit
 
 import storage
 from sessions_update import atomic_write_json
+from terminal_text import one_line
+from terminal_text import safe_print as print
 
 BASE_DIR = Path(__file__).resolve().parent
 HERE = BASE_DIR / "out"
-def main():
+def run_report(metadata, argv):
     import matplotlib
 
     matplotlib.use("Agg")
@@ -65,7 +69,7 @@ def main():
     parser.add_argument("--no-browser", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--compare", action="store_true", help="Сравнить с предыдущим периодом")
     parser.add_argument("--show-chart", action="store_true", help="Показать свежий график в терминале")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     end_date = date.today() - timedelta(days=1)
     if args.all_time and (args.compare or args.section == "video-compare"):
@@ -133,6 +137,7 @@ def main():
     def save_chart(path):
         with storage.private_writer(path, root=BASE_DIR, binary=True) as handle:
             plt.savefig(handle, format="png")
+        metadata["charts"].append(path.name)
 
     yt = build("youtube", "v3", credentials=creds)
     analytics = build("youtubeAnalytics", "v2", credentials=creds)
@@ -160,8 +165,8 @@ def main():
             it = items[0]
             sn, st = it["snippet"], it["statistics"]
             print("\n=== КАНАЛ ===")
-            print(f"Название: {sn.get('title')}")
-            desc = (sn.get("description") or "").strip()
+            print(f"Название: {one_line(sn.get('title', ''), 200)}")
+            desc = one_line(sn.get("description") or "", 400)
             print(f"Описание: {desc[:400] or '(пусто)'}")
             print(f"Создан: {(sn.get('publishedAt') or '')[:10]}")
             print(f"Канал: https://www.youtube.com/channel/{it.get('id')}")
@@ -187,13 +192,13 @@ def main():
             for _, r in dfv.iterrows():
                 vid = str(r["video"])
                 d = det_map.get(vid, {})
-                title = d.get("snippet", {}).get("title", vid)
+                title = one_line(d.get("snippet", {}).get("title", vid), 200)
                 total_views = d.get("statistics", {}).get("viewCount", "?")
                 print(f"- {title}")
                 print(f"    за период: {int(r['views'])} пр. | {int(r['estimatedMinutesWatched'])} мин | среднее {int(r['averageViewDuration'])}с | всего: {total_views} | https://youtu.be/{vid}")
             save_table(dfv, HERE / "top_videos.csv")
             print(f"Топ сохранён: {HERE / 'top_videos.csv'}")
-            titles = [det_map.get(str(video_id), {}).get("snippet", {}).get("title", str(video_id))[:42]
+            titles = [one_line(det_map.get(str(video_id), {}).get("snippet", {}).get("title", str(video_id)), 42)
                       for video_id in dfv["video"]]
             plt.figure(figsize=(9, max(4, len(dfv) * 0.45)))
             plt.barh(titles[::-1], dfv["views"][::-1])
@@ -247,8 +252,8 @@ def main():
         candidates = []
         for item in response.get("items", []):
             video_id = item.get("id", {}).get("videoId")
-            title = unescape(item.get("snippet", {}).get("title", ""))
-            if not video_id or not title:
+            title = one_line(unescape(item.get("snippet", {}).get("title", "")), 200)
+            if not video_id or not re.fullmatch(id_pattern, video_id) or not title:
                 continue
             normalized_title = normalize_title(title)
             candidates.append((normalized_title, video_id, title))
@@ -256,15 +261,17 @@ def main():
         exact = [candidate for candidate in candidates if query and candidate[0] == query]
         if len(exact) == 1:
             _, video_id, title = exact[0]
+            metadata["videos"].append({"id": video_id, "title": title})
             print(f"Видео: {title} — https://youtu.be/{video_id}")
             return video_id
         if candidates:
-            print("KAKAPO_VIDEO_SELECTION")
             print("Не выбрал ролик: точного совпадения названия нет или оно неоднозначно. Выбери ссылку:")
+            metadata["selection"] = {"field": metadata["selection_field"],
+                                     "resolved_video": metadata.get("resolved_video"),
+                                     "choices": [{"id": item[1], "title": item[2]} for item in (exact or candidates)[:8]]}
             for index, (_, video_id, title) in enumerate((exact or candidates)[:8], 1):
                 print(f"{index}. {title} — https://youtu.be/{video_id}")
         else:
-            print("KAKAPO_VIDEO_SELECTION")
             print("На подключённом канале ничего не найдено. Уточни название или пришли ссылку.")
         return None
 
@@ -273,8 +280,8 @@ def main():
         video_a = resolve_video(args.video)
         if video_a is None:
             sys.exit(0)
-        print(f"KAKAPO_RESOLVED_VIDEO={video_a}")
-        print("KAKAPO_SELECTION_FIELD=second_video")
+        metadata["resolved_video"] = video_a
+        metadata["selection_field"] = "second_video"
         video_b = resolve_video(args.video_b)
         if not video_a or not video_b:
             sys.exit(0)
@@ -318,7 +325,7 @@ def main():
                 (first_days[video_b] + timedelta(days=offset)).isoformat(), (0, 0),
             )[1] for offset in range(args.days)],
         })
-        names = {item["id"]: item["snippet"]["title"] for item in details.get("items", [])}
+        names = {item["id"]: one_line(item["snippet"]["title"], 200) for item in details.get("items", [])}
         save_table(frame, HERE / "video_comparison.csv")
         for video_id, column in ((video_a, "video_a"), (video_b, "video_b")):
             views = int(frame[f"{column}_views"].sum())
@@ -349,8 +356,8 @@ def main():
                 print("YouTube не вернул данные этого видео.")
                 sys.exit(0)
             snippet = details[0]["snippet"]
-            title = snippet["title"]
-            published = snippet["publishedAt"]
+            title = one_line(snippet["title"], 200)
+            published = one_line(snippet["publishedAt"], 40)
             print(f"Опубликовано (YouTube): {published}")
             if args.all_time:
                 start = published[:10]
@@ -358,6 +365,7 @@ def main():
                 if start > end:
                     print("После публикации ещё нет полных дней.")
                     sys.exit(0)
+            metadata["videos"].append({"id": video_id, "title": title})
             print(f"Подтверждённое видео: {title} — https://youtu.be/{video_id}")
         filters = {"filters": f"video=={video_id}"} if video_id else {}
         if video_id:
@@ -472,6 +480,23 @@ def main():
             from tools import show_any_image
 
             print(show_any_image(chart))
+
+
+def main():
+    machine = "--json" in sys.argv[1:]
+    argv = [arg for arg in sys.argv[1:] if arg != "--json"]
+    metadata = {"schema": 1, "charts": [], "videos": [], "selection": None, "selection_field": "video_id"}
+    if not machine:
+        return run_report(metadata, argv)
+    with io.StringIO() as output:
+        with redirect_stdout(output):
+            try:
+                run_report(metadata, argv)
+            except SystemExit as exc:
+                if exc.code:
+                    raise
+        metadata["text"] = output.getvalue()
+    print(json.dumps(metadata, ensure_ascii=False))
 
 
 if __name__ == "__main__":

@@ -14,6 +14,7 @@ from rich.panel import Panel
 from rich.text import Text
 
 import storage
+from terminal_text import plain_text
 
 LOGO = """████    ████  ████████      ████    ████    ████████    ██████████      ████████
 ████  ████    ████    ████  ████  ████    ████    ████  ████    ████  ████    ████
@@ -61,7 +62,7 @@ def confirm_command(command: str, directory: Path, note: str = "") -> bool:
         ("", f"Рабочая папка: {str(directory)!r}\n"),
     ]
     if note:
-        title.append(("", note + "\n"))
+        title.append(("", plain_text(note) + "\n"))
     try:
         return TransientChoice(
             message=title,
@@ -109,8 +110,8 @@ def show_banner(backend: str, model: str) -> None:
         sys.stdout.write("\x1b[r\x1b[2J\x1b[H")
         sys.stdout.flush()
     details = Text.assemble(
-        (backend, "green"), " · ", (model, "bold"), "\n",
-        ("Рабочая папка: ", "dim"), str(Path(__file__).resolve().parent), "\n",
+        (plain_text(backend), "green"), " · ", (plain_text(model), "bold"), "\n",
+        ("Рабочая папка: ", "dim"), plain_text(Path(__file__).resolve().parent), "\n",
         ("/help", "bold green"), " — команды чата",
     )
     # The panel uses two border columns and one padding column on each side.
@@ -125,7 +126,7 @@ def select_chat(current: Path) -> Path | None:
     ids = {p: p.stem.removeprefix("chat_") for p in paths}
     ordered = sorted(paths, key=lambda p: (len(ids[p]), ids[p]))
     options = [
-        (p, f"Чат #{ids[p]}" + (" · текущий" if p == current else ""))
+        (p, f"Чат #{plain_text(ids[p])}" + (" · текущий" if p == current else ""))
         for p in ordered
     ]
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
@@ -148,19 +149,19 @@ def select_chat(current: Path) -> Path | None:
 
 def show_tool_call(name: str, arguments, round_number: int) -> None:
     if name == "shell" and isinstance(arguments, dict) and isinstance(arguments.get("command"), str):
-        preview = arguments["command"].replace("\n", "\\n").replace("\r", "\\r")
+        preview = plain_text(arguments["command"]).replace("\n", "\\n")
     else:
-        preview = json.dumps(arguments, ensure_ascii=False)
+        preview = plain_text(json.dumps(arguments, ensure_ascii=False))
     if len(preview) > 800:
         preview = preview[:799] + "…"
     Console().print(Text.assemble(
-        (f"  ◆ {name}", "bold green"), (f"  ·  шаг {round_number}", "dim"),
+        (f"  ◆ {plain_text(name)}", "bold green"), (f"  ·  шаг {round_number}", "dim"),
         ("\n    " + preview, "dim"),
     ))
 
 
 def show_tool_result(result: str) -> None:
-    preview = result.strip()
+    preview = plain_text(result).strip()
     lines = preview.splitlines()
     excerpt = "\n    ".join(lines[:12])
     truncated = len(lines) > 12 or len(excerpt) > 1600
@@ -172,7 +173,7 @@ def show_tool_result(result: str) -> None:
 
 def show_chat_message(message: str) -> None:
     Console().print(Panel(
-        Text(message),
+        Text(plain_text(message)),
         title="Вы",
         title_align="left",
         border_style="green",
@@ -182,7 +183,7 @@ def show_chat_message(message: str) -> None:
 
 def render_answer(message: str) -> Panel:
     return Panel(
-        Markdown(message),
+        Markdown(plain_text(message)),
         title="Kakapo",
         title_align="left",
         border_style="green",
@@ -193,4 +194,4 @@ def show_stats(console: Console, elapsed: float, completion_tokens: int | None) 
     details = f"  {elapsed:.1f} с"
     if completion_tokens is not None:
         details += f"  ·  {completion_tokens} токенов"
-    console.print(Text(details, style="dim"))
+    console.print(Text(plain_text(details), style="dim"))
