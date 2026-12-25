@@ -1,7 +1,6 @@
 import getpass
 import json
 import os
-import shlex
 import shutil
 import subprocess
 import sys
@@ -23,17 +22,26 @@ from prompt_toolkit.completion import Completer, Completion
 from prompt_toolkit.history import DummyHistory, FileHistory
 
 import sessions_update
+import storage
 import tools
-from security import prepare_private_file, validate_provider_url
+from security import (
+    CONFIG_KEYS,
+    load_provider_config,
+    prepare_private_file,
+    profile_allowed,
+    provider_api_key,
+    save_provider_config,
+    validate_provider_url,
+)
 from tui import (
-  CHAT_STYLE,
-  chat_input_at_bottom,
-  reset_transcript_region,
-  select_chat,
-  show_banner,
-  show_chat_message,
-  show_tool_call,
-  show_tool_result,
+    CHAT_STYLE,
+    chat_input_at_bottom,
+    reset_transcript_region,
+    select_chat,
+    show_banner,
+    show_chat_message,
+    show_tool_call,
+    show_tool_result,
 )
 
 
@@ -56,11 +64,9 @@ class SlashCompleter(Completer):
 CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config"))) / "kakapo"
 CONFIG_FILE = CONFIG_DIR / "env"
 # Load saved settings for direct `python main.py` / `uv run` launches too;
-# the installed launcher also sources this file, but direct runs do not.
-_ALLOWED_CONFIG_KEYS = {
-    "KAKAPO_BACKEND", "KAKAPO_MODEL", "KAKAPO_BASE_URL",
-    "KAKAPO_API_KEY", "GROQ_API_KEY", "KAKAPO_SETUP_REQUIRED",
-}
+# Settings are parsed as data; the launcher never executes them as shell code.
+_ALLOWED_CONFIG_KEYS = CONFIG_KEYS
+
 def configure_provider():
     if not sys.stdin.isatty():
         print("Настройка требует терминала. Запусти Kakapo без пайпа.")
@@ -113,23 +119,12 @@ def configure_provider():
     except (EOFError, KeyboardInterrupt):
         print("Настройка отменена.")
         return False
-    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    os.chmod(CONFIG_DIR, 0o700)
-    values = [f"export KAKAPO_BACKEND={shlex.quote(backend)}", f"export KAKAPO_MODEL={shlex.quote(model)}"]
+    values = {"KAKAPO_BACKEND": backend, "KAKAPO_MODEL": model}
     if base_url:
-        values.append(f"export KAKAPO_BASE_URL={shlex.quote(base_url)}")
+        values["KAKAPO_BASE_URL"] = base_url
     if api_key:
-        values.append(f"export KAKAPO_API_KEY={shlex.quote(api_key)}")
-    import tempfile
-    fd, temporary = tempfile.mkstemp(dir=CONFIG_DIR, prefix=".env-")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write("\n".join(values) + "\n")
-        os.replace(temporary, CONFIG_FILE)
-    finally:
-        if os.path.exists(temporary):
-            os.unlink(temporary)
-    os.chmod(CONFIG_FILE, 0o600)
+        values["KAKAPO_API_KEY"] = api_key
+    save_provider_config(CONFIG_FILE, values)
     for key in _ALLOWED_CONFIG_KEYS:
         os.environ.pop(key, None)
     os.environ.update({"KAKAPO_BACKEND": backend, "KAKAPO_MODEL": model})
@@ -143,17 +138,24 @@ def configure_provider():
     return True
 
 
+def system_message(system: str, brain) -> str:
+    if not profile_allowed(brain.BACKEND, brain.BASE_URL):
+        return system
+    try:
+        profile = storage.read_text(tools.BASE_DIR / "profile.txt", root=tools.BASE_DIR)
+    except FileNotFoundError:
+        return system
+    return f"{system}\n\n[ПРОФИЛЬ ПОЛЬЗОВАТЕЛЯ]\n{profile}" if profile else system
+
+
 def main():
-    if CONFIG_FILE.is_file():
-        try:
-            for line in CONFIG_FILE.read_text(encoding="utf-8").splitlines():
-                parts = shlex.split(line)
-                if len(parts) == 2 and parts[0] == "export" and "=" in parts[1]:
-                    key, value = parts[1].split("=", 1)
-                    if key in _ALLOWED_CONFIG_KEYS:
-                        os.environ.setdefault(key, value)
-        except (OSError, ValueError):
-            print(f"Предупреждение: не удалось прочитать настройки {CONFIG_FILE}")
+    try:
+        for key, value in load_provider_config(CONFIG_FILE).items():
+            os.environ.setdefault(key, value)
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError):
+        raise SystemExit("Небезопасный или повреждённый файл настроек. Проверь владельца, права 0700/0600 и отсутствие симлинков.") from None
 
     if os.environ.get("KAKAPO_SETUP_REQUIRED") == "1" or not os.environ.get("KAKAPO_BACKEND"):
         if not configure_provider():
@@ -187,22 +189,29 @@ def main():
     }
 
     SYSTEM = Path(__file__).parent.joinpath("system_prompt.txt").read_text(encoding="utf-8")
+    CHATS_DIR = tools.BASE_DIR / "out" / ".chats"
     try:
-        PROFILE = Path(__file__).with_name("profile.txt").read_text(encoding="utf-8")
-    except FileNotFoundError:
-        PROFILE = ""
-    CHATS_DIR = Path(__file__).parent / "out" / ".chats"
-    CHATS_DIR.mkdir(parents=True, exist_ok=True)
+        storage.ensure_directory(tools.OUT_DIR, root=tools.BASE_DIR)
+        storage.ensure_directory(CHATS_DIR, root=tools.BASE_DIR)
+        storage.ensure_directory(tools.OUT_DIR / ".sessions" / "videos", root=tools.BASE_DIR)
+    except OSError:
+        raise SystemExit("Небезопасный каталог out/ или служебных данных: симлинки запрещены.") from None
 
     def load_chat(chat_id: str):
         f = CHATS_DIR / f"chat_{chat_id}.json"
         msgs = [{
         "role": "system",
-        "content": f"{SYSTEM}\n\n[ПРОФИЛЬ ПОЛЬЗОВАТЕЛЯ]\n{PROFILE}" if PROFILE else SYSTEM,
+        "content": system_message(SYSTEM, brain),
         }]
-        if f.exists():
+        try:
+            raw = storage.read_text(f, root=tools.BASE_DIR, private=True)
+        except FileNotFoundError:
+            raw = None
+        except UnicodeError:
+            raw = ""
+        if raw is not None:
             try:
-                saved = json.loads(f.read_text(encoding="utf-8"))
+                saved = json.loads(raw)
                 if not isinstance(saved, list) or not all(
                     isinstance(m, dict) and m.get("role") in {"assistant", "user"}
                     and isinstance(m.get("content"), str) for m in saved
@@ -212,12 +221,13 @@ def main():
             except (ValueError, UnicodeError):
                 from uuid import uuid4
                 backup = f.with_suffix(f".{uuid4().hex}.broken")
-                f.rename(backup)
+                storage.rename_file(f, backup, root=tools.BASE_DIR)
                 print(f"Повреждённая история сохранена в {backup}. Открыт пустой чат.")
         return f, msgs
 
     def new_chat():
-        ids = (p.stem.removeprefix("chat_") for p in CHATS_DIR.glob("chat_*.json"))
+        ids = (Path(name).stem.removeprefix("chat_") for name in storage.list_directory(CHATS_DIR, root=tools.BASE_DIR)
+               if name.startswith("chat_") and name.endswith(".json"))
         next_id = str(max((int(cid) for cid in ids if cid.isascii() and cid.isdecimal()), default=0) + 1)
         chat, msgs = load_chat(next_id)
         sessions_update.atomic_write_json(chat, [])
@@ -255,7 +265,7 @@ def main():
     backend = brain.BACKEND
     if backend in {"groq", "openrouter"}:
 
-        api_key = (os.environ.get("KAKAPO_API_KEY") or os.environ.get("GROQ_API_KEY", "")).strip()
+        api_key = provider_api_key(brain.BACKEND, brain.BASE_URL).strip()
 
         if not api_key:
             if not interactive:
@@ -281,30 +291,12 @@ def main():
 
                 break
 
-            config_dir = Path(
-                os.environ.get(
-                    "XDG_CONFIG_HOME",
-                    str(Path.home() / ".config"),
-                )
-            ) / "kakapo"
-            config_dir.mkdir(parents=True, exist_ok=True)
-            os.chmod(config_dir, 0o700)
-
-            config_file = config_dir / "env"
-            saved_values = {
-                "KAKAPO_BACKEND": backend,
-                "KAKAPO_MODEL": os.environ.get("KAKAPO_MODEL", ""),
-                "KAKAPO_BASE_URL": os.environ.get("KAKAPO_BASE_URL", ""),
-                "KAKAPO_API_KEY": api_key,
-            }
-            config_file.write_text(
-                "".join(
-                    f"export {name}={shlex.quote(value)}\n"
-                    for name, value in saved_values.items() if value
-                ),
-                encoding="utf-8",
-            )
-            os.chmod(config_file, 0o600)
+            try:
+                saved_values = load_provider_config(CONFIG_FILE)
+            except FileNotFoundError:
+                saved_values = {}
+            saved_values.update({"KAKAPO_BACKEND": backend, "KAKAPO_API_KEY": api_key})
+            save_provider_config(CONFIG_FILE, saved_values)
             os.environ["KAKAPO_API_KEY"] = api_key
 
     from video_context import VideoContext, video_request
@@ -386,9 +378,10 @@ def main():
                         continue
                     target = CHATS_DIR / f"chat_{cid}.json"
                     if target.exists():
-                        target.unlink()
+                        storage.remove_file(target, root=tools.BASE_DIR)
                         video_contexts.pop(target.stem, None)
-                        (tools.OUT_DIR / ".sessions" / "videos" / (target.stem + ".json")).unlink(missing_ok=True)
+                        storage.remove_file(tools.OUT_DIR / ".sessions" / "videos" / (target.stem + ".json"),
+                                            root=tools.BASE_DIR, missing_ok=True)
                         print(f"Чат #{cid} удалён")
                         if chat_file == target:
                             chat_file, messages = new_chat()
@@ -442,7 +435,7 @@ def main():
                             }]}
                             reply = SimpleNamespace(message=SimpleNamespace(tool_calls=[call]), assistant_message=assistant)
                         else:
-                            history = [dict(messages[0], content=messages[0]["content"] + context.hint()), *messages[1:]]
+                            history = [dict(messages[0], content=system_message(SYSTEM, brain) + context.hint()), *messages[1:]]
                             reply = brain.ask([*history, *turn], allow_tools=round_num < 8)
                     except KeyboardInterrupt:
                         print("Ответ отменён.")

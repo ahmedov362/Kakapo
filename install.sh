@@ -56,18 +56,25 @@ esac
 export PATH="$BIN_DIR:$PATH"
 
 if ! command -v uv >/dev/null 2>&1; then
-  command -v curl >/dev/null 2>&1 || {
-    echo "Для установки uv нужен curl." >&2
-    exit 1
-  }
-  curl -LsSf https://astral.sh/uv/install.sh | sh
+  echo "Сначала установи uv через пакетный менеджер или проверенный дистрибутив." >&2
+  exit 1
 fi
 
 UV_BIN="$(command -v uv)"
 
 cd "$PROJECT_DIR"
-"$UV_BIN" sync
-if [[ -f "$CONFIG_FILE" ]]; then
+"$UV_BIN" sync --locked
+if [[ -L "$CONFIG_DIR" || -L "$CONFIG_FILE" ]]; then
+  echo "Каталог настроек и файл конфигурации не должны быть симлинками." >&2
+  exit 1
+fi
+if [[ -e "$CONFIG_FILE" ]]; then
+  if [[ ! -f "$CONFIG_FILE" || ! -O "$CONFIG_FILE" || ! -O "$CONFIG_DIR" ]]; then
+    echo "Настройки должны быть обычным файлом текущего пользователя." >&2
+    exit 1
+  fi
+  chmod 700 "$CONFIG_DIR"
+  chmod 600 "$CONFIG_FILE"
   echo "Использую сохранённые настройки $CONFIG_FILE"
 else
   echo "Выбор провайдера"
@@ -96,16 +103,8 @@ else
   done
 
   if [[ "$KAKAPO_BACKEND" == "ollama" ]]; then
-    if ! command -v ollama >/dev/null 2>&1; then
-      command -v curl >/dev/null 2>&1 || {
-        echo "Для установки Ollama нужен curl." >&2
-        exit 1
-      }
-      curl -fsSL https://ollama.com/install.sh | sh
-    fi
-
     command -v ollama >/dev/null 2>&1 || {
-      echo "Ollama не установилась." >&2
+      echo "Сначала установи Ollama через пакетный менеджер или проверенный дистрибутив." >&2
       exit 1
     }
 
@@ -124,23 +123,23 @@ else
   chmod 700 "$CONFIG_DIR"
   umask 077
 
-  if [[ "$KAKAPO_BACKEND" == "ollama" ]]; then
-    printf 'export KAKAPO_BACKEND=%q\nexport KAKAPO_MODEL=%q\n' \
-      "$KAKAPO_BACKEND" "$OLLAMA_MODEL" >"$CONFIG_FILE"
-  else
-    printf 'export KAKAPO_BACKEND=%q\n' \
-      "$KAKAPO_BACKEND" >"$CONFIG_FILE"
-  fi
+  "$UV_BIN" run --locked python -c '
+from pathlib import Path
+import sys
+from security import save_provider_config
+values = {"KAKAPO_BACKEND": sys.argv[2]}
+if sys.argv[2] == "ollama":
+    values["KAKAPO_MODEL"] = sys.argv[3]
+save_provider_config(Path(sys.argv[1]), values)
+' "$CONFIG_FILE" "$KAKAPO_BACKEND" "$OLLAMA_MODEL"
 
-  chmod 600 "$CONFIG_FILE"
 fi
 mkdir -p "$BIN_DIR"
 
 {
   printf '%s\n' '#!/usr/bin/env bash' 'set -euo pipefail'
-  printf 'source %q\n' "$CONFIG_FILE"
   printf 'cd %q\n' "$PROJECT_DIR"
-  printf 'exec %q run python main.py "$@"\n' "$UV_BIN"
+  printf 'exec %q run --locked python main.py "$@"\n' "$UV_BIN"
 } >"$LAUNCHER"
 
 chmod 700 "$LAUNCHER"

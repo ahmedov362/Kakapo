@@ -71,7 +71,8 @@ PROTECTED_KEY_NAMES = frozenset({"id_rsa", "id_ed25519", "id_dsa", "id_ecdsa"})
 PROTECTED_NAMES = PROTECTED_KEY_NAMES | frozenset({
     "env", ".gitignore", ".npmrc", ".git", ".pypirc", ".netrc",
     ".gitconfig", ".kakapo_history", "profile.txt", ".chats", ".sessions",
-    ".aws", ".ssh", ".gnupg",
+    ".aws", ".ssh", ".gnupg", ".docker", ".kube", ".config",
+    ".yarnrc", ".yarnrc.yml", ".bash_history", ".zsh_history", ".python_history",
 })
 PROTECTED_SUFFIXES = frozenset({".pem", ".key", ".p12", ".pfx", ".jks"})
 PROTECTED_WORDS = frozenset({
@@ -80,7 +81,7 @@ PROTECTED_WORDS = frozenset({
 })
 PROTECTED_COMPOUNDS = frozenset({
     "apikey", "secretkey", "accesstoken", "refreshtoken", "privatekey",
-    "accesskey", "keyfile", "mytoken",
+    "accesskey", "keyfile", "mytoken", "serviceaccount",
 })
 
 
@@ -112,16 +113,35 @@ def protected_name(path: Path) -> bool:
 
 
 
+AUTO_READ_SUFFIXES = frozenset({
+    ".py", ".md", ".rst", ".txt", ".csv", ".sh", ".js", ".ts", ".tsx", ".jsx",
+    ".html", ".css", ".c", ".h", ".cpp", ".rs", ".go", ".java",
+    ".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".svg",
+})
+AUTO_READ_NAMES = frozenset({"pyproject.toml", "uv.lock", "license", "makefile", "dockerfile"})
+
+
+def automatic_read(path: Path, root: Path) -> bool:
+    if not path.is_relative_to(root):
+        return False
+    relative = path.relative_to(root)
+    if any(part.startswith(".") for part in relative.parts):
+        return False
+    return path.suffix.casefold() in AUTO_READ_SUFFIXES or path.name.casefold() in AUTO_READ_NAMES
+
+
 def checked_read_path(path: str | Path) -> Path:
     """Apply the same path policy before reading text or images."""
     requested = BASE_DIR / Path(path).expanduser()
     resolved = requested.resolve()
     if protected_name(requested) or protected_name(resolved):
         raise PermissionError("Отказано в доступе")
-    if not resolved.is_relative_to(BASE_DIR.resolve()):
+    if not (automatic_read(requested, BASE_DIR) and automatic_read(resolved, BASE_DIR.resolve())):
+        if not (sys.stdin.isatty() and sys.stdout.isatty()):
+            raise PermissionError("Для подтверждения чтения нужен интерактивный терминал.")
         try:
             answer = input(
-                f"Путь вне каталога проекта ({resolved}). Разрешить чтение? [N/y] "
+                f"Файл требует отдельного разрешения ({resolved}). Разрешить чтение? [N/y] "
             ).strip().lower()
         except (EOFError, KeyboardInterrupt):
             raise PermissionError("Отказано в доступе") from None
@@ -270,6 +290,9 @@ def write_file(path: str, content: str, mode: Literal["w", "a"] = "w") -> str:
                 info = os.fstat(handle.fileno())
                 if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
                     return "Отказано в доступе"
+                if info.st_uid != os.getuid():
+                    return "Отказано в доступе"
+                os.fchmod(handle.fileno(), 0o600)
                 if mode == "w":
                     handle.truncate(0)
                 handle.write(content)

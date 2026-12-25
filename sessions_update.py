@@ -7,11 +7,11 @@ CLI:
     python3 sessions_update.py status
 """
 import json
-import os
 import sys
-import tempfile
 from datetime import datetime
 from pathlib import Path
+
+import storage
 
 BASE_DIR = Path(__file__).resolve().parent
 SESSIONS_DIR = BASE_DIR / "out" / ".sessions"
@@ -25,26 +25,13 @@ def _now_iso() -> str:
 
 def _load_json(path: Path, default):
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        return json.loads(storage.read_text(path, root=BASE_DIR, private=True))
     except (FileNotFoundError, json.JSONDecodeError):
         return default
 
 
 def atomic_write_json(path: Path, data) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_path = tempfile.mkstemp(
-        prefix=path.name + ".",
-        suffix=".tmp",
-        dir=str(path.parent),
-    )
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
-        os.replace(tmp_path, path)
-    except Exception:
-        if os.path.exists(tmp_path):
-            os.remove(tmp_path)
-        raise
+    storage.atomic_write_json(path, data, root=BASE_DIR)
 
 
 def touch(query: str, files: list[str] | None = None) -> None:
@@ -81,8 +68,7 @@ def end() -> None:
     history = _load_json(HISTORY, [])
     history.append(cur)
     atomic_write_json(HISTORY, history)
-    if CURRENT.exists():
-        CURRENT.unlink()
+    storage.remove_file(CURRENT, root=BASE_DIR, missing_ok=True)
 
 
 def status() -> None:

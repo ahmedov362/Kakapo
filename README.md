@@ -24,7 +24,7 @@ Kakapo is an open-source AI agent for the Linux terminal. Chat with local models
 
 ![Period comparison report](docs/period-comparison.png)
 
-Use `./install.sh --no-run` to install without opening the chat. Running the installer again preserves the saved provider and key. `uv sync` can download Python 3.14. Use `kakapo --version` to check the version. Alt+Enter inserts a newline. Reports with the same name replace the previous CSV and PNG. Run `python sessions_update.py status` to view local session status.
+Use `./install.sh --no-run` to install without opening the chat. Running the installer again preserves the saved provider and key. `uv sync --locked` can download Python 3.14. Use `kakapo --version` to check the version. Alt+Enter inserts a newline. Reports with the same name replace the previous CSV and PNG. Run `python sessions_update.py status` to view local session status.
 
 Ollama responses use a 600-second timeout by default. Set `KAKAPO_OLLAMA_TIMEOUT` in seconds for slower local models.
 
@@ -61,11 +61,11 @@ cd Kakapo
 bash install.sh
 ```
 
-The installer checks or installs ImageMagick and `uv`, asks you to choose Ollama or Groq, syncs dependencies, creates `~/.local/bin/kakapo`, and starts Kakapo.
+Install `uv` first using your package manager or a verified distribution. The installer checks or installs ImageMagick, asks you to choose Ollama or Groq, syncs the locked dependencies, creates `~/.local/bin/kakapo`, and starts Kakapo. It does not download and execute installer scripts.
 
 ### Ollama
 
-The installer installs Ollama, enables its `systemd` service, and downloads `qwen3:8b`. This requires `systemd`, an internet connection, and enough disk space for the model.
+Install Ollama separately first. The installer enables its `systemd` service and downloads `qwen3:8b`. This requires `systemd`, an internet connection, and enough disk space for the model.
 
 ### Groq
 
@@ -81,7 +81,7 @@ If `~/.local/bin` is in your `PATH`, you can run `kakapo` directly.
 
 ### Manual launch
 
-With ImageMagick and `uv` available, run `uv sync` followed by `uv run python main.py` from the project directory. On a fresh configuration, Kakapo opens the provider setup menu. For Ollama without systemd, start `ollama serve` and run `ollama pull qwen3:8b` separately before launching Kakapo.
+With ImageMagick and `uv` available, run `uv sync --locked` followed by `uv run --locked python main.py` from the project directory. On a fresh configuration, Kakapo opens the provider setup menu. For Ollama without systemd, start `ollama serve` and run `ollama pull qwen3:8b` separately before launching Kakapo.
 
 ## Providers and current model defaults
 
@@ -130,7 +130,7 @@ Use `/report all` for the full channel history. Try `/report 28` or `/report 28 
 Run a report from the project directory:
 
 ```bash
-uv run python yt_analytics.py 28
+uv run --locked python yt_analytics.py 28
 ```
 
 The period can be any positive number of days (28 by default). Use `--all-time` for the full channel history, or `--from-date` and `--to-date` for a custom range. Reports are written to `out/`:
@@ -146,17 +146,17 @@ For a video report, ask Kakapo to analyse its link since publication. The tool r
 Direct CLI examples:
 
 ```bash
-uv run python yt_analytics.py --all-time
-uv run python yt_analytics.py --section daily --video VIDEO_ID --all-time
-uv run python yt_analytics.py 7 --section video-compare --video VIDEO_A --video-b VIDEO_B
-uv run python yt_analytics.py --section daily --from-date 2026-11-01 --to-date 2026-11-30
+uv run --locked python yt_analytics.py --all-time
+uv run --locked python yt_analytics.py --section daily --video VIDEO_ID --all-time
+uv run --locked python yt_analytics.py 7 --section video-compare --video VIDEO_A --video-b VIDEO_B
+uv run --locked python yt_analytics.py --section daily --from-date 2026-11-01 --to-date 2026-11-30
 ```
 
 Video comparisons require both videos to have completed the requested number of days. Use day counts for comparisons and either dates or `--all-time` for other reports.
 
 ## Safety and local data
 
-- Create an optional `profile.txt` beside `main.py` to personalize responses. Kakapo includes its contents in the system message sent to the selected provider. Keep the profile limited to information you are comfortable sharing with that provider.
+- Create an optional `profile.txt` beside `main.py` to personalize responses. Kakapo includes it automatically for local providers. Remote providers receive it only with an explicit `KAKAPO_SHARE_PROFILE=1` opt-in.
 - Kakapo keeps up to six recent text messages per chat in `out/.chats/`, including the final response. The latest request is also saved in `out/.sessions/current.json`.
 - The `write_file` tool only writes inside `out/`.
 - The `read_file` tool blocks filenames containing terms such as `secret`, `token`, `password`, `.env`, or `.gitignore`.
@@ -177,3 +177,13 @@ Video comparisons require both videos to have completed the requested number of 
 ## License
 
 Kakapo is licensed under the [GNU Affero General Public License v3.0](LICENSE). The software is provided “as is”, without warranty.
+
+Sensitive credential files and directories are blocked for model tools. Other hidden paths,
+configuration files and unfamiliar file types require approval in an interactive terminal;
+a piped `y` cannot approve a read. Chats, sessions, OAuth data and reports reject symlinks.
+Existing output files are tightened to mode `0600` when written.
+
+`profile.txt` is included automatically only for local providers. To explicitly share it
+with a remote provider, set `KAKAPO_SHARE_PROFILE=1`. Changing provider settings with `/setup`
+disables remote profile sharing again. Saved provider settings are parsed as data, never executed as shell code;
+the settings directory and file must have permissions `0700` and `0600` respectively.
