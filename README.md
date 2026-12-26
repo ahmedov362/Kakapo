@@ -122,6 +122,9 @@ For another OpenAI-compatible service, configure `KAKAPO_BACKEND=openai`, `KAKAP
 | `/doctor` | Check provider, model, YouTube authorization and terminal graphics |
 | `/verbose on` or `/verbose off` | Show or hide tool steps and generation stats |
 | `/debug` or `/debug off` | Toggle diagnostics without tool contents or secrets |
+| `/context` | Estimate the size of the prepared chat history and show the response limit |
+| `/max-tokens 2048` | Set the response token limit for this session |
+| `/report-mode compact\|full` | Choose compact or full YouTube report text for model requests |
 | `/image-width <40–120>` | Set chart width in terminal columns, for example `/image-width 90` |
 | `/report [days] [compare]` | Run YouTube Analytics directly. Add `compare` for the previous period. |
 | `/report all` | Report for the full channel history through yesterday |
