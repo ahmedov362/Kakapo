@@ -8,6 +8,7 @@ import subprocess
 import sys
 import time
 import unicodedata
+from contextvars import ContextVar
 from datetime import date
 from pathlib import Path
 from typing import Literal
@@ -33,6 +34,7 @@ YT_SCRIPT = BASE_DIR / "yt_analytics.py"
 DEFAULT_IMAGE_WIDTH = 75
 MAX_IMAGE_WIDTH = 120
 IMAGE_WIDTH = DEFAULT_IMAGE_WIDTH
+image_display = ContextVar("image_display", default=None)
 
 
 def set_image_width(width: int) -> None:
@@ -41,6 +43,29 @@ def set_image_width(width: int) -> None:
         raise ValueError(f"Ширина изображения должна быть от 40 до {MAX_IMAGE_WIDTH} символов.")
     IMAGE_WIDTH = width
     os.environ["KAKAPO_IMAGE_WIDTH"] = str(width)
+
+
+def draw_terminal_image(path, png_bytes, width=None):
+    with Image.open(io.BytesIO(png_bytes)) as pil_img:
+        terminal = shutil.get_terminal_size()
+        requested_width = width
+        if requested_width is None:
+            try:
+                requested_width = int(os.environ.get("KAKAPO_IMAGE_WIDTH", IMAGE_WIDTH))
+            except ValueError:
+                requested_width = IMAGE_WIDTH
+        requested_width = max(40, min(requested_width, MAX_IMAGE_WIDTH))
+        from term_image.image import AutoImage, GraphicsImage
+
+        image = AutoImage(pil_img, width=max(1, min(requested_width, terminal.columns - 1)))
+        if not isinstance(image, GraphicsImage):
+            return f"Терминал не поддерживает встроенные изображения. Файл: {path}"
+        max_height = max(1, terminal.lines - 8)
+        if image.rendered_height > max_height:
+            image.height = max_height
+        image.draw(h_align="left", pad_height=1, animate=False)
+
+    return "Картинка успешно выведена"
 
 
 def show_any_image(path: str | Path, width: int | None = None) -> str:
@@ -60,14 +85,13 @@ def show_any_image(path: str | Path, width: int | None = None) -> str:
             return f"Ошибка: файл не найден ({file_path})"
 
         unavailable = f"Просмотр изображения в этом терминале недоступен. Файл: {file_path.resolve()}"
+        display = image_display.get()
         if not sys.stdout.isatty() or not (
             os.environ.get("KITTY_WINDOW_ID") or os.environ.get("TERM") == "xterm-kitty"
             or os.environ.get("TERM_PROGRAM") in {"WezTerm", "iTerm.app", "Konsole"}
             or os.environ.get("KONSOLE_VERSION")
         ):
             return unavailable
-
-        from term_image.image import AutoImage, GraphicsImage
 
         from image_worker import MAX_INPUT, MAX_OUTPUT
         with storage.open_reader(file_path, root=read_root(file_path)) as source:
@@ -81,24 +105,9 @@ def show_any_image(path: str | Path, width: int | None = None) -> str:
             return "Изображение отклонено: проверь формат, отсутствие XML-сущностей/внешних ссылок и лимиты 10 МиБ, 20 Мп, 8192 пикселя по стороне."
         png_bytes = decoded.stdout
 
-        with Image.open(io.BytesIO(png_bytes)) as pil_img:
-            terminal = shutil.get_terminal_size()
-            requested_width = width
-            if requested_width is None:
-                try:
-                    requested_width = int(os.environ.get("KAKAPO_IMAGE_WIDTH", IMAGE_WIDTH))
-                except ValueError:
-                    requested_width = IMAGE_WIDTH
-            requested_width = max(40, min(requested_width, MAX_IMAGE_WIDTH))
-            image = AutoImage(pil_img, width=max(1, min(requested_width, terminal.columns - 1)))
-            if not isinstance(image, GraphicsImage):
-                return unavailable
-            max_height = max(1, terminal.lines - 8)
-            if image.rendered_height > max_height:
-                image.height = max_height
-            image.draw(h_align="left", pad_height=1, animate=False)
-
-        return "Картинка успешно выведена"
+        if display is not None:
+            return display(file_path, png_bytes, width)
+        return draw_terminal_image(file_path, png_bytes, width)
 
     except subprocess.TimeoutExpired:
         return "Декодирование изображения остановлено по таймауту. Панель чата продолжает работать."
