@@ -23,7 +23,7 @@ from rich.console import Console
 from rich.live import Live
 
 from security import ollama_endpoint, provider_api_key
-from tui import render_answer, show_debug, show_stats
+from tui import render_answer, show_debug, show_notice, show_stats
 
 console = Console()
 
@@ -147,6 +147,16 @@ def _tool_namespace(name, arguments, tc_id=None):
     )
 
 
+def response_token_limit():
+    try:
+        max_tokens = int(os.environ.get("KAKAPO_MAX_TOKENS", "4096"))
+        if max_tokens < 1:
+            raise ValueError
+    except ValueError as exc:
+        raise ValueError("KAKAPO_MAX_TOKENS должен быть положительным целым числом.") from exc
+    return max_tokens
+
+
 def _ask_ollama(messages, allow_tools=True):
     import httpx
     from ollama import Client, ResponseError
@@ -164,6 +174,7 @@ def _ask_ollama(messages, allow_tools=True):
     try:
         stream = Client(host=ollama_endpoint(), timeout=timeout, follow_redirects=False).chat(
             model=MODEL, messages=messages, think=False, stream=True,
+            options={"num_predict": response_token_limit()},
             tools=TOOL_SCHEMAS if allow_tools else None,
         )
         with Live(console=console, refresh_per_second=15) as live:
@@ -187,11 +198,11 @@ def _ask_ollama(messages, allow_tools=True):
         raise RuntimeError("Поток Ollama завершился без подтверждения окончания ответа.")
     content = "".join(parts)
     if final.done_reason == "length":
-        console.print("Ответ обрезан лимитом модели.")
+        show_notice("Ответ обрезан лимитом модели.", console=console)
         if calls:
             raise ValueError("Незавершённый вызов инструмента отменён.")
     if not content and not calls:
-        console.print("Провайдер вернул пустой ответ.")
+        show_notice("Провайдер вернул пустой ответ.", console=console)
     elapsed = time.perf_counter() - t0
     show_stats(console, elapsed, final.eval_count)
     show_debug(BACKEND, elapsed)
@@ -229,13 +240,7 @@ def _ask_openai_compatible(messages, allow_tools=True):
         kwargs["reasoning_effort"] = "low"
 
     t0 = time.perf_counter()
-    try:
-        max_tokens = int(os.environ.get("KAKAPO_MAX_TOKENS", "4096"))
-        if max_tokens < 1:
-            raise ValueError
-    except ValueError as exc:
-        raise ValueError("KAKAPO_MAX_TOKENS должен быть положительным целым числом.") from exc
-    kwargs["max_tokens"] = max_tokens
+    kwargs["max_tokens"] = response_token_limit()
     attempt = 0
     waited = 0
     while True:
@@ -267,9 +272,9 @@ def _ask_openai_compatible(messages, allow_tools=True):
             elif attempt >= 2:
                 raise
             if waited + delay > 120:
-                print("Лимит автоматического ожидания — 120 секунд.")
+                show_notice("Лимит автоматического ожидания — 120 секунд.", console=console)
                 raise
-            print(f"\n[таймаут/лимит, жду {delay} сек...]", flush=True)
+            show_notice(f"[таймаут/лимит, жду {delay} сек...]", console=console, flush=True)
             time.sleep(delay)
             waited += delay
             attempt += 1
@@ -318,11 +323,11 @@ def _ask_openai_compatible(messages, allow_tools=True):
         tcs.append(_tool_namespace(item["name"], arguments, tc_id=item["id"]))
 
     if finish_reason == "length":
-        console.print("Ответ обрезан лимитом токенов.")
+        show_notice("Ответ обрезан лимитом токенов.", console=console)
         if tcs:
             raise ValueError("Незавершённый вызов инструмента отменён.")
     elif not tcs and not content_str.strip():
-        console.print("Провайдер вернул пустой ответ.")
+        show_notice("Провайдер вернул пустой ответ.", console=console)
 
     assistant_msg = {"role": "assistant", "content": content_str}
     if tcs:

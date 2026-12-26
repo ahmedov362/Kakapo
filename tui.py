@@ -1,11 +1,13 @@
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 from base64 import b64encode
 from collections import deque
 from contextlib import contextmanager
+from contextvars import ContextVar
 from io import StringIO
 from pathlib import Path
 
@@ -64,8 +66,21 @@ class SharedScreenOutput:
         pass
 
 
+_chat_transcript = ContextVar("chat_transcript", default=None)
+
+
+def show_notice(renderable, *, console=None, flush=False):
+    transcript = _chat_transcript.get()
+    if transcript is not None:
+        transcript.append(renderable)
+    console = console if console is not None else Console()
+    console.print(renderable, markup=False, highlight=False)
+    if flush:
+        console.file.flush()
+
+
 @contextmanager
-def chat_screen(session):
+def chat_screen(session, transcript=None):
     if session is None:
         yield
         return
@@ -73,9 +88,11 @@ def chat_screen(session):
     output = renderer.output
     output.enter_alternate_screen()
     renderer.output = SharedScreenOutput(output)
+    token = _chat_transcript.set(transcript)
     try:
         yield
     finally:
+        _chat_transcript.reset(token)
         renderer.output = output
         output.enable_autowrap()
         output.show_cursor()
@@ -83,14 +100,21 @@ def chat_screen(session):
         output.flush()
 
 
+_OSC_LINK = re.compile(r"\x1b\]8;[^\x07\x1b]*(?:\x07|\x1b\\)")
+
+
+def render_history_lines(transcript, width):
+    rendered = StringIO()
+    console = Console(file=rendered, width=max(1, width), force_terminal=True)
+    for entry in transcript:
+        console.print(entry, markup=False, highlight=False)
+    return _OSC_LINK.sub("", rendered.getvalue()).split("\n")[:-1]
+
+
 def show_waiting_history(session, transcript) -> None:
     output = session.app.output
     size = output.get_size()
-    rendered = StringIO()
-    console = Console(file=rendered, width=size.columns, force_terminal=True, legacy_windows=False)
-    for entry in transcript:
-        console.print(entry)
-    lines = rendered.getvalue().split("\n")[:-1]
+    lines = render_history_lines(transcript, size.columns)
     output.enable_autowrap()
     output.cursor_goto(0, 0)
     output.erase_down()
@@ -135,11 +159,7 @@ def dock_chat_prompt(session, transcript: deque):
         # A new prompt starts at the latest message. Width changes reflow
         # the original renderables instead of reusing terminal screen rows.
         if rendered_width != size.columns or rendered_entry is not latest:
-            output = StringIO()
-            console = Console(file=output, width=max(1, size.columns), force_terminal=True)
-            for entry in transcript:
-                console.print(entry)
-            lines = output.getvalue().split("\n")[:-1]
+            lines = render_history_lines(transcript, size.columns)
             offset = 0
             anchor = cursor = None
             rendered_width, rendered_entry = size.columns, latest
@@ -360,7 +380,7 @@ def select_chat(current: Path) -> Path | None:
 
 def show_tool_call(name: str, arguments, round_number: int) -> None:
     if DEBUG and not VERBOSE:
-        Console().print(Text(
+        show_notice(Text(
             plain_text(f"  ◆ {name} · шаг {round_number}"), style="dim",
         ))
         return
@@ -372,7 +392,7 @@ def show_tool_call(name: str, arguments, round_number: int) -> None:
         preview = plain_text(json.dumps(arguments, ensure_ascii=False))
     if len(preview) > 800:
         preview = preview[:799] + "…"
-    Console().print(Text.assemble(
+    show_notice(Text.assemble(
         (f"  ◆ {plain_text(name)}", "bold green"), (f"  ·  шаг {round_number}", "dim"),
         ("\n    " + preview, "dim"),
     ))
@@ -385,7 +405,7 @@ def show_tool_result(result: str) -> None:
     lines = preview.splitlines()
     excerpt = "\n    ".join(lines[:12])
     truncated = len(lines) > 12 or len(excerpt) > 1600
-    Console().print(Text.assemble(
+    show_notice(Text.assemble(
         ("  ↳ ", "green"), excerpt[:1600] or "(пустой вывод)",
         ("…" if truncated else "", "dim"),
     ))
@@ -414,14 +434,14 @@ def show_stats(console: Console, elapsed: float, completion_tokens: int | None) 
     details = f"  {elapsed:.1f} с"
     if completion_tokens is not None:
         details += f"  ·  {completion_tokens} токенов"
-    console.print(Text(plain_text(details), style="dim"))
+    show_notice(Text(plain_text(details), style="dim"), console=console)
 
 
 def show_debug(provider: str, elapsed: float, status: int | None = None) -> None:
     if not DEBUG:
         return
     http = f"HTTP {status}" if isinstance(status, int) else "HTTP status недоступен"
-    Console().print(Text(
+    show_notice(Text(
         plain_text(f"[debug] {http} · Latency: {elapsed * 1000:.0f}ms · Provider: {provider}"),
         style="dim",
     ))
