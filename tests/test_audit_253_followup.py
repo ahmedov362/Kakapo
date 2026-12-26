@@ -70,13 +70,46 @@ class ConfirmationAndEnvironmentTests(unittest.TestCase):
         self.assertNotIn(secret, result)
         self.assertIn("PATH=", result)
 
+    def test_shell_blocks_protected_paths_interpreters_and_reader_globs(self):
+        commands = (
+            "cat password.txt", "head -n 2 out/.env", "tail -- key.pem", "cat *.txt",
+            "cat p.a.s.s.w.o.r.d.txt", "cat -fpassword.txt", "bash -c 'cat password.txt'",
+            'python3 -c \'print(open("password.txt").read())\'',
+            "python3.14 -c 'print(1)'",
+            "command cat password.txt",
+            "git grep -n -e marker", "git -C . grep -n -e marker",
+            "git show HEAD:password.txt", "git cat-file -p deadbeef",
+        )
+        with patch.object(tools, "BASE_DIR", Path("/tmp/kakapo-shell-test")), \
+             patch.object(tools.sys.stdin, "isatty", return_value=True), \
+             patch.object(tools.sys.stdout, "isatty", return_value=True), \
+             patch.object(tools, "confirm_command") as confirm, \
+             patch.object(tools.subprocess, "run") as run:
+            for command in commands:
+                with self.subTest(command=command):
+                    result = tools.shell(command)
+                    self.assertTrue(result.startswith((
+                        "Shell-командам", "Шаблоны файлов", "Эту команду", "Эта форма Git",
+                    )))
+            confirm.assert_not_called()
+            run.assert_not_called()
+
+    def test_safe_project_search_can_search_for_secret_related_words(self):
+        with patch.object(tools.sys.stdin, "isatty", return_value=True), \
+             patch.object(tools.sys.stdout, "isatty", return_value=True), \
+             patch.object(tools, "confirm_command", return_value=True), \
+             patch.object(tools, "search_project", return_value="./README.md:password") as search:
+            self.assertEqual(tools.shell("grep -r password ."), "./README.md:password")
+        search.assert_called_once_with("password")
+
 
 class ReadPolicyHardeningTests(unittest.TestCase):
     def test_unicode_and_separator_obfuscation_is_blocked_without_false_positives(self):
         protected = (
             "pаssword.txt", "tοken.txt", "ｐａｓｓｗｏｒｄ.txt", "passw\u0301ord.txt",
             "pass123word.txt", "netrc.txt", "shadow.txt", ".pgpass", "cred.json",
-            "creds.txt", "envrc", "authorized_keys", "authorized-keys.txt",
+            "creds.txt", "envrc", "authorized_keys", "authorized-keys.txt", "pa55word.txt",
+            "p.a.s.s.w.o.r.d.txt", "p.a.s.s.w.o.r.d",
         )
         allowed = ("environment.txt", "envelope.txt", "monkey.txt", "keyboard.txt",
                    "passport.txt", "secretary.txt", "tokenomics.txt", "passbook.txt")

@@ -93,15 +93,16 @@ class ToolSecurityTests(unittest.TestCase):
             with patch.object(tools, "BASE_DIR", base), patch.object(
                 tools.sys.stdin, "isatty", return_value=False
             ), patch.object(tools.subprocess, "run") as run:
-                for path in (external, internal):
-                    for command in (f"date -f {path}", f"date --file={path}"):
-                        self.assertIn("подтверждения", tools.shell(command))
+                for command in (f"date -f {external}", f"date --file={external}"):
+                    self.assertIn("подтверждения", tools.shell(command))
+                for command in (f"date -f {internal}", f"date --file={internal}"):
+                    self.assertIn("защищённым именам", tools.shell(command))
                 run.assert_not_called()
             with patch.object(tools.sys.stdin, "isatty", return_value=True), patch.object(
                 tools, "confirm_command", return_value=False
             ) as confirm, patch.object(tools.subprocess, "run") as run:
-                self.assertIn("отказал", tools.shell(f"date -f {internal}"))
-                confirm.assert_called_once()
+                self.assertIn("защищённым именам", tools.shell(f"date -f {internal}"))
+                confirm.assert_not_called()
                 run.assert_not_called()
 
     def test_text_and_images_share_read_policy(self):
@@ -136,8 +137,14 @@ class ToolSecurityTests(unittest.TestCase):
         ), patch.object(tools.subprocess, "run", return_value=SimpleNamespace(
             stdout="OK", stderr="", returncode=0
         )) as run:
-            for command in ("find . -name '*.py' -print", "sort -r README.md", "cp -r source destination"):
+            for command in ("find . -name '*.py' -print", "sort -r README.md", "head -n 2 README.md"):
                 self.assertEqual(tools.shell(command), "OK")
-            for command in ("rm -Rf out/example", "/bin/rm -r out/example", "grep -rn secret ."):
+            for command in ("rm -Rf out/example", "/bin/rm -r out/example", "cp source destination"):
                 self.assertIn("нельзя", tools.shell(command))
             self.assertEqual(run.call_count, 3)
+        with patch.object(tools.sys.stdin, "isatty", return_value=True), \
+             patch.object(tools.sys.stdout, "isatty", return_value=True), \
+             patch.object(tools, "confirm_command", return_value=True), \
+             patch.object(tools, "search_project", return_value="безопасный поиск") as search:
+            self.assertEqual(tools.shell("grep -rn secret ."), "безопасный поиск")
+        search.assert_called_once_with("secret")

@@ -23,7 +23,7 @@ from rich.console import Console
 from rich.live import Live
 
 from security import ollama_endpoint, provider_api_key
-from tui import render_answer, show_stats
+from tui import render_answer, show_debug, show_stats
 
 console = Console()
 
@@ -193,7 +193,9 @@ def _ask_ollama(messages, allow_tools=True):
             raise ValueError("Незавершённый вызов инструмента отменён.")
     if not content and not calls:
         console.print("Провайдер вернул пустой ответ.")
-    show_stats(console, time.perf_counter() - t0, final.eval_count)
+    elapsed = time.perf_counter() - t0
+    show_stats(console, elapsed, final.eval_count)
+    show_debug(BACKEND, elapsed)
     tcs = [_tool_namespace(tc.function.name, tc.function.arguments) for tc in calls]
     assistant_message = {"role": "assistant", "content": content}
     if calls:
@@ -337,7 +339,10 @@ def _ask_openai_compatible(messages, allow_tools=True):
             for tc in tcs
         ]
 
-    show_stats(console, time.perf_counter() - t0, getattr(usage, "completion_tokens", None))
+    elapsed = time.perf_counter() - t0
+    show_stats(console, elapsed, getattr(usage, "completion_tokens", None))
+    response = getattr(stream, "response", None)
+    show_debug(BACKEND, elapsed, getattr(response, "status_code", None))
 
     return SimpleNamespace(
         message=SimpleNamespace(content=content_str, tool_calls=tcs or None),

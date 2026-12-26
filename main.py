@@ -38,8 +38,10 @@ from terminal_text import safe_print as print
 from tui import (
     CHAT_STYLE,
     chat_input_at_bottom,
+    debug_enabled,
     reset_transcript_region,
     select_chat,
+    set_output_mode,
     show_banner,
     show_chat_message,
     show_tool_call,
@@ -173,6 +175,8 @@ def main():
         '/setup': 'Сменить провайдера, модель и ключ',
         '/doctor': 'Проверить подключение и настройки',
         '/help': 'Показать справку',
+        '/verbose': 'Подробный вывод: /verbose on или /verbose off',
+        '/debug': 'Переключить диагностическую информацию без секретов',
         '/report': 'Отчёт YouTube: /report [дни] [compare] или /report all',
         '/new': 'Новый чат',
         '/del': 'Удалить чат (номер)',
@@ -337,6 +341,23 @@ def main():
                     from diagnostics import doctor
                     print(doctor(brain))
                     continue
+                elif q == "/verbose" or q.startswith("/verbose "):
+                    setting = q.partition(" ")[2].strip().casefold()
+                    if setting not in {"on", "off"}:
+                        print("Использование: /verbose on или /verbose off")
+                    else:
+                        set_output_mode(verbose=setting == "on")
+                        print("Подробный вывод включён." if setting == "on" else "Чистый интерфейс включён.")
+                    continue
+                elif q == "/debug" or q.startswith("/debug "):
+                    setting = q.partition(" ")[2].strip().casefold()
+                    if setting not in {"", "on", "off"}:
+                        print("Использование: /debug [on|off]")
+                    else:
+                        enabled = not debug_enabled() if not setting else setting == "on"
+                        set_output_mode(debug=enabled)
+                        print("Режим отладки включён (секреты скрыты)." if enabled else "Режим отладки выключен.")
+                    continue
                 elif q in {"/", "/help"}:
                     print("\nДоступные команды:")
                     for cmd, desc in commands.items():
@@ -497,7 +518,10 @@ def main():
                     for message in [*messages[1:], *completed]
                     if message["role"] in {"user", "assistant"} and message.get("content")
                 ][-6:]
-                sessions_update.atomic_write_json(chat_file, clean)
+                try:
+                    sessions_update.atomic_write_json(chat_file, clean)
+                except Exception as exc:  # noqa: BLE001 — повреждённая/недоступная история не должна закрывать чат
+                    print(f"Не удалось сохранить историю ({type(exc).__name__}); чат остаётся доступен в памяти.")
                 messages = [messages[0], *clean]
                 try:
                     sessions_update.touch(q)
@@ -508,6 +532,8 @@ def main():
             except (EOFError, KeyboardInterrupt):
                 print("\nВыход.")
                 break
+            except Exception as e:  # noqa: BLE001 — граница одного запроса пользователя
+                print(f"Неожиданная ошибка ({type(e).__name__}); Kakapo продолжает работать.")
     finally:
         if used_transcript_region:
             reset_transcript_region()
