@@ -39,6 +39,10 @@ _menu_style = Style.from_dict({
 })
 _menu_keys = KeyBindings()
 
+# Keep the normal chat view quiet. These flags are changed by slash commands.
+VERBOSE = False
+DEBUG = False
+
 
 @_menu_keys.add("escape")
 def _cancel_menu(event):
@@ -153,6 +157,13 @@ def select_chat(current: Path) -> Path | None:
 
 
 def show_tool_call(name: str, arguments, round_number: int) -> None:
+    if DEBUG and not VERBOSE:
+        Console().print(Text(
+            plain_text(f"  ◆ {name} · шаг {round_number}"), style="dim",
+        ))
+        return
+    if not VERBOSE:
+        return
     if name == "shell" and isinstance(arguments, dict) and isinstance(arguments.get("command"), str):
         preview = plain_text(arguments["command"]).replace("\n", "\\n")
     else:
@@ -166,6 +177,8 @@ def show_tool_call(name: str, arguments, round_number: int) -> None:
 
 
 def show_tool_result(result: str) -> None:
+    if not VERBOSE:
+        return
     preview = plain_text(result).strip()
     lines = preview.splitlines()
     excerpt = "\n    ".join(lines[:12])
@@ -196,7 +209,31 @@ def render_answer(message: str) -> Panel:
 
 
 def show_stats(console: Console, elapsed: float, completion_tokens: int | None) -> None:
+    if not VERBOSE and not DEBUG:
+        return
     details = f"  {elapsed:.1f} с"
     if completion_tokens is not None:
         details += f"  ·  {completion_tokens} токенов"
     console.print(Text(plain_text(details), style="dim"))
+
+
+def show_debug(provider: str, elapsed: float, status: int | None = None) -> None:
+    if not DEBUG:
+        return
+    http = f"HTTP {status}" if isinstance(status, int) else "HTTP status недоступен"
+    Console().print(Text(
+        plain_text(f"[debug] {http} · Latency: {elapsed * 1000:.0f}ms · Provider: {provider}"),
+        style="dim",
+    ))
+
+
+def set_output_mode(*, verbose: bool | None = None, debug: bool | None = None) -> None:
+    global VERBOSE, DEBUG
+    if verbose is not None:
+        VERBOSE = verbose
+    if debug is not None:
+        DEBUG = debug
+
+
+def debug_enabled() -> bool:
+    return DEBUG

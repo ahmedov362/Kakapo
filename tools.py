@@ -1,4 +1,3 @@
-import codecs
 import io
 import os
 import re
@@ -115,6 +114,11 @@ CONFUSABLES = str.maketrans({
     "х": "x", "ӏ": "l", "α": "a", "β": "b", "ϐ": "b", "ϲ": "c", "ε": "e", "ι": "i",
     "κ": "k", "μ": "m", "ο": "o", "ρ": "p", "τ": "t", "υ": "y", "χ": "x", "ϳ": "j",
 })
+LEET = str.maketrans({"0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t"})
+RECOGNIZED_TEXT_SUFFIXES = frozenset({
+    ".txt", ".md", ".rst", ".csv", ".json", ".yml", ".yaml", ".toml", ".ini", ".cfg",
+    ".properties", ".py", ".sh", ".js", ".ts", ".pem", ".key",
+})
 
 
 def protected_name(path: Path) -> bool:
@@ -136,6 +140,7 @@ def protected_name(path: Path) -> bool:
         compact_name = re.sub(r"[^a-z0-9]+", "", name)
         if compact_name.startswith(("idrsa", "ided25519", "iddsa", "idecdsa")):
             return True
+        leet_name = name.translate(LEET)
         split_name = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1_\2", part)
         split_name = re.sub(r"([a-z])([A-Z])", r"\1_\2", split_name)
         split_name = unicodedata.normalize("NFKD", unicodedata.normalize("NFKC", split_name)).casefold()
@@ -148,6 +153,10 @@ def protected_name(path: Path) -> bool:
         if any("".join(letter_words[start:end]) in PROTECTED_COMPOUNDS
                for start in range(len(letter_words))
                for end in range(start + 1, min(start + 3, len(letter_words)) + 1)):
+            return True
+        stem = leet_name[:-len(Path(leet_name).suffix)] if Path(leet_name).suffix in RECOGNIZED_TEXT_SUFFIXES else leet_name
+        compact_letters = "".join(re.findall(r"[a-z]+", stem))
+        if compact_letters in PROTECTED_WORDS or compact_letters in PROTECTED_COMPOUNDS:
             return True
     return False
 
@@ -212,17 +221,21 @@ def sensitive_content(content: str, path: Path) -> bool:
 
 
 READ_LIMIT = 16 * 1024
+MAX_SENSITIVE_SCAN_BYTES = 16 * 1024 * 1024
 
 
 def read_model_text(path: Path) -> tuple[str, int, bool]:
     with storage.open_reader(path, root=read_root(path)) as handle:
         size = os.fstat(handle.fileno()).st_size
-        raw = handle.read(READ_LIMIT + 1)
-    truncated = len(raw) > READ_LIMIT
-    content = codecs.getincrementaldecoder("utf-8")().decode(raw[:READ_LIMIT], final=not truncated)
-    if sensitive_content(content, path):
+        if size > MAX_SENSITIVE_SCAN_BYTES:
+            raise ValueError("Файл слишком большой для безопасной проверки содержимого.")
+        raw = handle.read(MAX_SENSITIVE_SCAN_BYTES + 1)
+    if len(raw) > MAX_SENSITIVE_SCAN_BYTES:
+        raise ValueError("Файл слишком большой для безопасной проверки содержимого.")
+    full_content = raw.decode("utf-8", errors="replace")
+    if sensitive_content(full_content, path):
         raise PermissionError("Отказано в доступе")
-    return content, size, truncated
+    return full_content[:READ_LIMIT], size, len(full_content) > READ_LIMIT
 
 
 def search_project(pattern: str) -> str:
@@ -248,7 +261,10 @@ def search_project(pattern: str) -> str:
                 continue
             if "\x00" in content:
                 continue
-            result = subprocess.run(["/usr/bin/grep", "-n", "-e", pattern], input=content,
+            grep = shutil.which("grep")
+            if not grep:
+                return "Ошибка поиска: grep не найден в PATH."
+            result = subprocess.run([grep, "-n", "-e", pattern], input=content,
                                     capture_output=True, text=True, check=False,
                                     timeout=max(0.01, deadline - time.monotonic()))
             if result.returncode not in {0, 1}:
@@ -282,6 +298,8 @@ def read_file(path):
 
     except PermissionError:
         return "Отказано в доступе"
+    except ValueError as e:
+        return str(e)
     except (FileNotFoundError, UnicodeDecodeError) as e:
         return str(e)
     except (OSError, RuntimeError) as e:
@@ -474,6 +492,68 @@ def shell(command: str) -> str:
     "halt",
     "chmod",
     "chown",
+    "chgrp",
+    "setfacl",
+    "cp",
+    "mv",
+    "ln",
+    "tee",
+    "install",
+    "base64",
+    "xxd",
+    "touch",
+    "mkdir",
+    "rmdir",
+    "unlink",
+    "truncate",
+    "fallocate",
+    "shred",
+    "rsync",
+    "curl",
+    "wget",
+    "tar",
+    "unzip",
+    "bash",
+    "sh",
+    "dash",
+    "zsh",
+    "fish",
+    "python",
+    "python2",
+    "python3",
+    "pypy",
+    "perl",
+    "ruby",
+    "node",
+    "nodejs",
+    "php",
+    "awk",
+    "gawk",
+    "mawk",
+    "sed",
+    "env",
+    "xargs",
+    "timeout",
+    "nohup",
+    "nice",
+    "stdbuf",
+    "setsid",
+    "busybox",
+    "command",
+    "exec",
+    "lua",
+    "luajit",
+    "rscript",
+    "java",
+    "js",
+    "deno",
+    "tclsh",
+    "sqlite3",
+    "vim",
+    "vi",
+    "nvim",
+    "emacs",
+    "ed",
     }
 
     BLACKLIST_FLAGS = {
@@ -503,20 +583,81 @@ def shell(command: str) -> str:
                 cmd[i] = str(Path(arg).expanduser())
         if not cmd:
             return "Пустая строка!"
-        elif Path(cmd[0]).name in BLACKLIST_CMDS:
+        grep_pattern = None
+        if Path(cmd[0]).name.casefold() in {"grep", "egrep", "fgrep"}:
+            grep_args = cmd[1:]
+            pattern = None
+            positional = []
+            index = 0
+            while index < len(grep_args):
+                arg = grep_args[index]
+                if arg == "--":
+                    positional.extend(grep_args[index + 1:])
+                    break
+                if arg in {"-n", "-i", "-r", "-R", "-w", "-x", "-E", "-F", "--recursive",
+                           "--ignore-case", "--line-number", "--word-regexp", "--line-regexp",
+                           "--extended-regexp", "--fixed-strings"}:
+                    index += 1
+                    continue
+                if re.fullmatch(r"-[nriRwExF]+", arg):
+                    index += 1
+                    continue
+                if arg in {"-e", "--regexp"}:
+                    index += 1
+                    if index >= len(grep_args) or pattern is not None:
+                        return "Для безопасного поиска укажи один шаблон grep."
+                    pattern = grep_args[index]
+                    index += 1
+                    continue
+                if arg.startswith("--") and arg.startswith("--color="):
+                    index += 1
+                    continue
+                if arg.startswith("-e") and len(arg) > 2:
+                    if pattern is not None:
+                        return "Для безопасного поиска укажи один шаблон grep."
+                    pattern = arg[2:]
+                    index += 1
+                    continue
+                if arg.startswith("-"):
+                    return "Эта опция grep недоступна в безопасном поиске."
+                positional.append(arg)
+                index += 1
+            if pattern is None and positional:
+                pattern = positional.pop(0)
+            if pattern is None or not pattern:
+                return "Использование: grep [параметры] ШАБЛОН [файл…]"
+            grep_pattern = pattern
+            cmd = ["grep", "-r", pattern, "."]
+        elif Path(cmd[0]).name.casefold() in BLACKLIST_CMDS or re.fullmatch(
+            r"(?:python|pypy)(?:\d+(?:\.\d+)*)?|(?:bash|sh|dash|zsh)\d*|perl\d*|ruby\d*|node(?:js)?\d*|php\d*|(?:gawk|mawk)",
+            Path(cmd[0]).name.casefold(),
+        ):
             return "Эту команду нельзя использовать!"
+        if (Path(cmd[0]).name.casefold() == "git" and len(cmd) > 1
+                and (any(arg in {"grep", "show", "cat-file", "archive"} for arg in cmd[1:])
+                     or any(arg in {"-p", "--patch"} for arg in cmd[1:]))):
+            return "Эта форма Git может читать содержимое файлов; для поиска используй grep -r по разрешённым файлам."
+        if (Path(cmd[0]).name.casefold() == "git" and len(cmd) > 1
+                and cmd[1] in {"clone", "worktree", "init"}):
+            return "Эта команда Git может создавать файлы вне каталога out/ и заблокирована."
         if len(cmd) == 2 and cmd[0] == "grep" and not cmd[1].startswith("-"):
             cmd = ["grep", "-r", cmd[1], "."]
         approval_command = shlex.join(cmd)
         search_note = ""
-        if (len(cmd) == 4 and cmd[0] == "grep" and cmd[1] in {"-r", "--recursive"}
+        if grep_pattern is not None or (len(cmd) == 4 and cmd[0] == "grep" and cmd[1] in {"-r", "--recursive"}
                 and not cmd[2].startswith("-") and cmd[3] in {".", "./"}):
-            search_note = "Поиск только по разрешённым файлам: та же политика, что у read_file; скрытые пути и out исключены. Проверяются первые 16 КиБ, до 1000 файлов."
-        elif any(arg in BLACKLIST_FLAGS - {"-r", "-R"} for arg in cmd[1:]) or (
+            search_note = "Поиск только по разрешённым файлам; файлы с чувствительным содержимым и большие файлы исключены."
+        if not search_note and (any(arg in BLACKLIST_FLAGS - {"-r", "-R"} for arg in cmd[1:]) or (
             Path(cmd[0]).name in {"rm", "grep", "chown", "chmod"}
             and any(re.fullmatch(r"-[A-Za-z]*[rR][A-Za-z]*", arg) for arg in cmd[1:])
-        ):
+        )):
             return "Этот флаг нельзя использовать!"
+        protected_args = (cmd[1:2] + cmd[3:]) if search_note else cmd[1:]
+        if any(shell_argument_is_protected(arg) for arg in protected_args):
+            return "Shell-командам запрещён доступ к защищённым именам файлов."
+        if (not search_note and Path(cmd[0]).name.casefold() in SHELL_FILE_READERS
+                and any(any(char in arg for char in "*?[]") for arg in cmd[1:])):
+            return "Шаблоны файлов в shell-командах чтения запрещены; укажи проверенный путь явно."
         automatic = cmd[0] == "echo" or cmd in (["ls"], ["pwd"], ["whoami"])
         if not sys.stdin.isatty() and not automatic:
             return "Для подтверждения команды нужен интерактивный терминал."
@@ -524,7 +665,7 @@ def shell(command: str) -> str:
             return "Пользователь отказал в выполнении команды."
 
         if search_note:
-            return search_project(cmd[2])
+            return search_project(grep_pattern if grep_pattern is not None else cmd[2])
 
         r = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True,
                            timeout=15, cwd=BASE_DIR, env=safe_shell_environment(), check=False)
@@ -551,3 +692,17 @@ SAFE_SHELL_ENV = frozenset({
 def safe_shell_environment(source: dict[str, str] | None = None) -> dict[str, str]:
     source = os.environ if source is None else source
     return {name: value for name, value in source.items() if name in SAFE_SHELL_ENV}
+
+
+SHELL_FILE_READERS = frozenset({
+    "cat", "tac", "head", "tail", "more", "less", "nl", "od", "xxd", "hexdump", "strings",
+    "base64", "md5sum", "sha1sum", "sha224sum", "sha256sum", "sha384sum", "sha512sum",
+    "b2sum", "cksum", "wc", "cut", "sort", "uniq", "fold", "rev", "grep", "egrep", "fgrep",
+})
+
+
+def shell_argument_is_protected(argument: str) -> bool:
+    candidates = [argument, *re.split(r"[=,]", argument)]
+    if argument.startswith("-") and not argument.startswith("--"):
+        candidates.extend(argument[offset:] for offset in range(2, min(len(argument), 10)))
+    return any(protected_name(Path(candidate)) for candidate in candidates if candidate)

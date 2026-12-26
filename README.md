@@ -111,6 +111,8 @@ For another OpenAI-compatible service, configure `KAKAPO_BACKEND=openai`, `KAKAP
 | `/` or `/help` | Show the command list |
 | `/setup` | Change provider, model, base URL and key without restarting |
 | `/doctor` | Check provider, model, YouTube authorization and terminal graphics |
+| `/verbose on` or `/verbose off` | Show or hide tool steps and generation stats |
+| `/debug` or `/debug off` | Toggle diagnostics without tool contents or secrets |
 | `/report [days] [compare]` | Run YouTube Analytics directly. Add `compare` for the previous period. |
 | `/report all` | Report for the full channel history through yesterday |
 | `/new` | Create a chat |
@@ -169,8 +171,8 @@ Video comparisons require both videos to have completed the requested number of 
 - Create an optional `profile.txt` beside `main.py` to personalize responses. Kakapo includes it automatically for local providers. Remote providers receive it only with an explicit `KAKAPO_SHARE_PROFILE=1` opt-in.
 - Kakapo keeps up to six recent text messages per chat in `out/.chats/`, including the final response. The latest request is also saved in `out/.sessions/current.json`.
 - The `write_file` tool only writes inside `out/`.
-- The `read_file` tool blocks filenames containing terms such as `secret`, `token`, `password`, `.env`, or `.gitignore`.
-- Only a small set of shell commands runs without confirmation. For other commands, the confirmation prompt shows the executable, arguments, and working directory. Use the arrow keys to select **Run once**, then press Enter. **Cancel** is selected by default, and Esc closes the menu. Some commands and flags are blocked. Shell pipelines and redirection are not supported.
+- The `read_file` tool normalizes Unicode and blocks secret-like filenames and obvious credential contents.
+- Only a small set of shell commands runs without confirmation. For other commands, the confirmation prompt shows the executable, arguments, and working directory; long commands show their beginning and end. Grep searches use the same content checks as file reads. Shell access to protected filenames, file-writing commands, reader-command globs, and common script interpreters is blocked. Shell pipelines and redirection are not supported.
 - Chat data, reports, and OAuth files are stored locally. Review `.gitignore` and never commit credentials or API keys.
 
 ## Troubleshooting
