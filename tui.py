@@ -1,7 +1,6 @@
 import json
 import os
 import sys
-from contextlib import contextmanager
 from pathlib import Path
 
 from prompt_toolkit.filters import is_done
@@ -62,12 +61,14 @@ def confirm_command(command: str, directory: Path, note: str = "") -> bool:
 
     safe_command = plain_text(command)
     if len(safe_command) > 700:
-        preview = f"{safe_command[:400]} …(обрезано, всего {len(safe_command)} символов)… {safe_command[-200:]}"
-    else:
-        preview = safe_command
+        Console().print(Text(
+            "Команда длиннее 700 символов. Подтверждение отменено: разбей её на более короткие команды.",
+            style="yellow",
+        ))
+        return False
     title = [
         ("bold", "Разрешить запуск команды?\n"),
-        ("", f"{preview!r}\n"),
+        ("", f"{safe_command!r}\n"),
         ("", f"Рабочая папка: {str(directory)!r}\n"),
     ]
     if note:
@@ -84,32 +85,6 @@ def confirm_command(command: str, directory: Path, note: str = "") -> bool:
         ).prompt()
     except (EOFError, KeyboardInterrupt):
         return False
-
-
-@contextmanager
-def chat_input_at_bottom(framed: bool):
-    if not framed:
-        yield
-        return
-
-    rows = os.get_terminal_size(sys.stdout.fileno()).lines
-    # Keep the transcript cursor while prompt_toolkit paints the composer.
-    sys.stdout.write(f"\x1b7\x1b[r\x1b[{rows - 3};1H")
-    sys.stdout.flush()
-    try:
-        yield
-    finally:
-        rows = os.get_terminal_size(sys.stdout.fileno()).lines
-        # Reserve four rows for the next composer and its status line.
-        if rows >= 6:
-            sys.stdout.write(f"\x1b[1;{rows - 4}r")
-        sys.stdout.write("\x1b8")
-        sys.stdout.flush()
-
-
-def reset_transcript_region() -> None:
-    sys.stdout.write("\x1b7\x1b[r\x1b8")
-    sys.stdout.flush()
 
 
 def show_banner(backend: str, model: str) -> None:

@@ -134,10 +134,10 @@ class ToolSecurityTests(unittest.TestCase):
     def test_flags_are_checked_in_command_context(self):
         with patch.object(tools.sys.stdin, "isatty", return_value=True), patch.object(
             tools, "confirm_command", return_value=True
-        ), patch.object(tools.subprocess, "run", return_value=SimpleNamespace(
+        ), patch.object(tools, "run_bounded", return_value=SimpleNamespace(
             stdout="OK", stderr="", returncode=0
         )) as run:
-            for command in ("find . -name '*.py' -print", "sort -r README.md", "head -n 2 README.md"):
+            for command in ("find . -name '*.py' -print", "find . -maxdepth 1 -type d", "git status --short"):
                 self.assertEqual(tools.shell(command), "OK")
             for command in ("rm -Rf out/example", "/bin/rm -r out/example", "cp source destination"):
                 self.assertIn("нельзя", tools.shell(command))

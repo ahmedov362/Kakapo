@@ -113,6 +113,7 @@ For another OpenAI-compatible service, configure `KAKAPO_BACKEND=openai`, `KAKAP
 | `/doctor` | Check provider, model, YouTube authorization and terminal graphics |
 | `/verbose on` or `/verbose off` | Show or hide tool steps and generation stats |
 | `/debug` or `/debug off` | Toggle diagnostics without tool contents or secrets |
+| `/image-width <40–120>` | Set chart width in terminal columns, for example `/image-width 90` |
 | `/report [days] [compare]` | Run YouTube Analytics directly. Add `compare` for the previous period. |
 | `/report all` | Report for the full channel history through yesterday |
 | `/new` | Create a chat |
@@ -172,7 +173,7 @@ Video comparisons require both videos to have completed the requested number of 
 - Kakapo keeps up to six recent text messages per chat in `out/.chats/`, including the final response. The latest request is also saved in `out/.sessions/current.json`.
 - The `write_file` tool only writes inside `out/`.
 - The `read_file` tool normalizes Unicode and blocks secret-like filenames and obvious credential contents.
-- Only a small set of shell commands runs without confirmation. For other commands, the confirmation prompt shows the executable, arguments, and working directory; long commands show their beginning and end. Grep searches use the same content checks as file reads. Shell access to protected filenames, file-writing commands, reader-command globs, and common script interpreters is blocked. Shell pipelines and redirection are not supported.
+- Only a small set of shell commands runs without confirmation. Other commands require approval; commands longer than 700 characters are rejected so no part of a command is hidden in the confirmation. Shell file readers are blocked; use `read_file` or the checked project search. Shell access to protected filenames, file-writing commands, and common script interpreters is blocked. Shell output is capped, and pipelines and redirection are not supported.
 - Chat data, reports, and OAuth files are stored locally. Review `.gitignore` and never commit credentials or API keys.
 
 ## Troubleshooting
@@ -208,9 +209,10 @@ Native Ollama uses the same remote-HTTPS policy as compatible APIs; automatic re
 disabled in chat and diagnostics for both client types.
 
 Project searches (`grep -r PATTERN .`) share read_file's name, owner, link and obvious-secret checks.
-Grep receives checked text rather than paths it could reopen. Reads are capped at 16 KiB, responses
-at 3000 characters. Search skips hidden/service paths and out, checks at most 1000 files and has a
-15-second total timeout. Special files, including FIFOs, are rejected.
+Grep receives checked text rather than paths it could reopen. Secret scanning covers files up to
+16 MiB; grep searches the first 16 KiB. Responses are capped at 3000 characters. Search skips
+hidden/service paths and out, checks at most 1000 files and has a 15-second total timeout. Special
+files, including FIFOs, are rejected.
 
 External display text is stripped of terminal ESC/OSC, control and bidi characters. YouTube sends
 JSON metadata separately from report text. Automatic image display accepts only known generated

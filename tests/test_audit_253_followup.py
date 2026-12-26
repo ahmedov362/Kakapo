@@ -39,25 +39,12 @@ class OAuthConfigTests(unittest.TestCase):
 
 
 class ConfirmationAndEnvironmentTests(unittest.TestCase):
-    def test_long_command_confirmation_shows_both_ends_and_truncation(self):
-        captured = {}
-
-        class Choice:
-            def __init__(self, *, message, **kwargs):
-                captured["message"] = message
-
-            def prompt(self):
-                return True
-
+    def test_long_command_confirmation_is_rejected(self):
         command = "find " + "A" * 3000 + " --fprint /tmp/visible-tail"
         with patch.object(tui.sys.stdin, "isatty", return_value=True), patch.object(
             tui.sys.stdout, "isatty", return_value=True
-        ), patch.object(tui, "TransientChoice", Choice):
-            self.assertTrue(tui.confirm_command(command, Path("/tmp/project")))
-        rendered = "".join(text for _, text in captured["message"])
-        self.assertIn("обрезано", rendered)
-        self.assertIn("/tmp/visible-tail", rendered)
-        self.assertIn("find", rendered)
+        ), patch.object(tui, "TransientChoice", side_effect=AssertionError("dialog must not open")):
+            self.assertFalse(tui.confirm_command(command, Path("/tmp/project")))
 
     def test_shell_commands_do_not_inherit_api_credentials(self):
         secret = "SHELL_SECRET_MARKER_123"
@@ -89,7 +76,7 @@ class ConfirmationAndEnvironmentTests(unittest.TestCase):
                 with self.subTest(command=command):
                     result = tools.shell(command)
                     self.assertTrue(result.startswith((
-                        "Shell-командам", "Шаблоны файлов", "Эту команду", "Эта форма Git",
+                        "Shell-командам", "Чтение файлов", "Шаблоны файлов", "Эту команду", "Эта форма Git",
                     )))
             confirm.assert_not_called()
             run.assert_not_called()

@@ -70,7 +70,7 @@ from pathlib import Path
 tools.BASE_DIR=Path(sys.argv[1])
 resource.setrlimit(resource.RLIMIT_AS, (192*1024*1024,)*2)
 text=tools.read_file('data.txt')
-assert text.startswith('public') and len(text)<3200
+assert text == 'Файл слишком большой для безопасной проверки содержимого.'
 print('bounded')
 '''
             result = subprocess.run([sys.executable, "-c", code, tmp], capture_output=True,

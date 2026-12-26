@@ -30,13 +30,25 @@ OUT_DIR = BASE_DIR / "out"
 
 YT_SCRIPT = BASE_DIR / "yt_analytics.py"
 
+DEFAULT_IMAGE_WIDTH = 75
+MAX_IMAGE_WIDTH = 120
+IMAGE_WIDTH = DEFAULT_IMAGE_WIDTH
 
-def show_any_image(path: str | Path, width: int = 55) -> str:
+
+def set_image_width(width: int) -> None:
+    global IMAGE_WIDTH
+    if type(width) is not int or not 40 <= width <= MAX_IMAGE_WIDTH:
+        raise ValueError(f"Ширина изображения должна быть от 40 до {MAX_IMAGE_WIDTH} символов.")
+    IMAGE_WIDTH = width
+    os.environ["KAKAPO_IMAGE_WIDTH"] = str(width)
+
+
+def show_any_image(path: str | Path, width: int | None = None) -> str:
     """Выводит картинку любого формата (включая SVG) в терминал.
 
     Args:
         path: путь к картинке (с ~, относительный или абсолютный)
-        width: ширина картинки в символах терминала (по умолчанию 80)
+        width: необязательная ширина в символах терминала; по умолчанию настройка /image-width
 
     Returns:
         статус выполнения или текст ошибки
@@ -71,7 +83,14 @@ def show_any_image(path: str | Path, width: int = 55) -> str:
 
         with Image.open(io.BytesIO(png_bytes)) as pil_img:
             terminal = shutil.get_terminal_size()
-            image = AutoImage(pil_img, width=max(1, min(width, terminal.columns - 1)))
+            requested_width = width
+            if requested_width is None:
+                try:
+                    requested_width = int(os.environ.get("KAKAPO_IMAGE_WIDTH", IMAGE_WIDTH))
+                except ValueError:
+                    requested_width = IMAGE_WIDTH
+            requested_width = max(40, min(requested_width, MAX_IMAGE_WIDTH))
+            image = AutoImage(pil_img, width=max(1, min(requested_width, terminal.columns - 1)))
             if not isinstance(image, GraphicsImage):
                 return unavailable
             max_height = max(1, terminal.lines - 8)
@@ -101,6 +120,7 @@ PROTECTED_SUFFIXES = frozenset({".pem", ".key", ".p12", ".pfx", ".jks"})
 PROTECTED_WORDS = frozenset({
     "env", "secret", "secrets", "token", "tokens", "password", "passwords",
     "credential", "credentials", "cred", "creds", "apikey", "passwd", "privatekey", "keyfile", "key",
+    "environ",
     "netrc", "pgpass", "shadow", "envrc",
 })
 PROTECTED_COMPOUNDS = frozenset({
@@ -189,11 +209,8 @@ def checked_read_path(path: str | Path) -> Path:
         if not (sys.stdin.isatty() and sys.stdout.isatty()):
             raise PermissionError("Для подтверждения чтения нужен интерактивный терминал.")
         try:
-            display_path = str(resolved)
-            if len(display_path) > 240:
-                display_path = f"{display_path[:120]}…{display_path[-80:]} ({len(str(resolved))} символов)"
             answer = input(
-                f"Файл требует отдельного разрешения ({display_path!r}). Разрешить чтение? [N/y] "
+                f"Файл требует отдельного разрешения ({str(resolved)!r}). Разрешить чтение? [N/y] "
             ).strip().lower()
         except (EOFError, KeyboardInterrupt):
             raise PermissionError("Отказано в доступе") from None
@@ -370,7 +387,7 @@ def yt_analytics(
         notes = []
         if show_chart and sys.stdout.isatty():
             for name in output.metadata["charts"]:
-                display_result = show_any_image(OUT_DIR / name, width=55)
+                display_result = show_any_image(OUT_DIR / name)
                 if display_result != "Картинка успешно выведена":
                     notes.append(display_result)
         text = str(output) + ("\n" + "\n".join(notes) if notes else "")
@@ -637,6 +654,8 @@ def shell(command: str) -> str:
                 and (any(arg in {"grep", "show", "cat-file", "archive"} for arg in cmd[1:])
                      or any(arg in {"-p", "--patch"} for arg in cmd[1:]))):
             return "Эта форма Git может читать содержимое файлов; для поиска используй grep -r по разрешённым файлам."
+        if Path(cmd[0]).name.casefold() == "git" and len(cmd) > 1 and cmd[1].startswith("-"):
+            return "Глобальные опции Git в shell заблокированы; укажи обычную подкоманду без -c/-C и перенаправления репозитория."
         if (Path(cmd[0]).name.casefold() == "git" and len(cmd) > 1
                 and cmd[1] in {"clone", "worktree", "init"}):
             return "Эта команда Git может создавать файлы вне каталога out/ и заблокирована."
@@ -652,6 +671,8 @@ def shell(command: str) -> str:
             and any(re.fullmatch(r"-[A-Za-z]*[rR][A-Za-z]*", arg) for arg in cmd[1:])
         )):
             return "Этот флаг нельзя использовать!"
+        if not search_note and Path(cmd[0]).name.casefold() in SHELL_FILE_READERS:
+            return "Чтение файлов через shell запрещено; используй read_file или безопасный grep по проекту."
         protected_args = (cmd[1:2] + cmd[3:]) if search_note else cmd[1:]
         if any(shell_argument_is_protected(arg) for arg in protected_args):
             return "Shell-командам запрещён доступ к защищённым именам файлов."
@@ -667,8 +688,8 @@ def shell(command: str) -> str:
         if search_note:
             return search_project(grep_pattern if grep_pattern is not None else cmd[2])
 
-        r = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                           timeout=15, cwd=BASE_DIR, env=safe_shell_environment(), check=False)
+        r = run_bounded(cmd, timeout=15, max_stdout=64 * 1024, max_stderr=32 * 1024,
+                        cwd=BASE_DIR, env=safe_shell_environment())
         out = "\n".join(part.rstrip() for part in (r.stdout, r.stderr) if part)
         if len(out) > 2000:
             out = out[:2000] + f"\n...(обрезано, всего {len(out)} символов)"
@@ -679,6 +700,8 @@ def shell(command: str) -> str:
         return out or "Команда завершена без вывода."
     except (OSError, ValueError, UnicodeError, subprocess.SubprocessError) as e:
         return f"Произошла ошибка: {e}"
+    except OutputLimitExceeded:
+        return "Вывод команды превысил лимит 64 КиБ и был остановлен."
 
 
 MAX_WRITE_BYTES = 10 * 1024 * 1024
@@ -698,6 +721,8 @@ SHELL_FILE_READERS = frozenset({
     "cat", "tac", "head", "tail", "more", "less", "nl", "od", "xxd", "hexdump", "strings",
     "base64", "md5sum", "sha1sum", "sha224sum", "sha256sum", "sha384sum", "sha512sum",
     "b2sum", "cksum", "wc", "cut", "sort", "uniq", "fold", "rev", "grep", "egrep", "fgrep",
+    "rg", "ripgrep", "ag", "ack", "pcregrep", "zgrep", "bzgrep", "xzgrep", "zcat", "bzcat",
+    "xzcat", "jq", "yq", "csvcut", "csvgrep",
 })
 
 
