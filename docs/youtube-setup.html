@@ -81,6 +81,12 @@ install -m 600 "$HOME/Downloads/client_secret_….json" out/client_secret.json</
     <section id="production">
       <h2>Опционально: без повторного входа каждые семь дней</h2>
       <p>В своём проекте открой <a href="https://console.cloud.google.com/auth/branding">Branding</a> и заполни <strong>Application home page</strong> и <strong>Privacy policy link</strong> для своего OAuth-приложения. Затем открой <a href="https://console.cloud.google.com/auth/audience">Audience</a>, нажми <strong>Publish app</strong> и подтверди переход в <strong>In production</strong>. Если Kakapo попросит снова войти, запусти <code>/report</code>.</p>
+      <p>Пример заполнения для проекта Kakapo:</p>
+      <ul>
+        <li><strong>Application home page</strong> — <a href="https://ahmedov362.github.io/Kakapo/">https://ahmedov362.github.io/Kakapo/</a></li>
+        <li><strong>Privacy policy link</strong> — <a href="https://ahmedov362.github.io/Kakapo/privacy.html">https://ahmedov362.github.io/Kakapo/privacy.html</a></li>
+      </ul>
+      <p>Если публикуешь собственное OAuth-приложение, укажи адреса его сайта и политики конфиденциальности. Одно только имя <strong>Kakapo</strong> в Branding не подтверждает владение доменом.</p>
       <p>Переход в Production снимает ограничение в семь дней для режима Testing. Google может показать предупреждение или запросить верификацию приложения. <a href="https://support.google.com/cloud/answer/15549945">Справка Google о статусе публикации</a>.</p>
     </section>
   </main>
