@@ -70,12 +70,18 @@ install -m 600 "$HOME/Downloads/client_secret_….json" out/client_secret.json</
       <ul>
         <li><strong>Access blocked или 403 при входе.</strong> Сверь аккаунт со списком <strong>Test users</strong> в проекте, из которого скачан JSON. Для рабочего аккаунта доступ может ограничивать администратор.</li>
         <li><strong>Файл не найден или invalid_client.</strong> Проверь путь <code>out/client_secret.json</code> и тип <strong>Desktop app</strong>. Если клиент удалён или секрет обновился, замени локальный JSON актуальным. Если остался токен от старого клиента, переименуй <code>out/token.json</code> и повтори вход.</li>
-        <li><strong>Google снова просит войти.</strong> В режиме <strong>External / Testing</strong> авторизация с YouTube-разрешениями истекает через семь дней. Снова запусти <code>/report</code> вручную.</li>
+        <li><strong>Google снова просит войти.</strong> В режиме <strong>External / Testing</strong> авторизация с YouTube-разрешениями истекает через семь дней. Снова запусти <code>/report</code> вручную или посмотри <a href="#production">как перейти в режим Production</a>.</li>
         <li><strong>API disabled или quotaExceeded.</strong> Проверь оба API в проекте своего Desktop-клиента. При исчерпанной квоте проверь использование API в Google Cloud и дождись сброса соответствующего лимита.</li>
         <li><strong>Выбран другой канал.</strong> Переименуй <code>out/token.json</code> и авторизуйся заново с нужным аккаунтом.</li>
       </ul>
       <p>Чтобы отключить Kakapo от YouTube, отзови доступ в <a href="https://myaccount.google.com/permissions">настройках аккаунта Google</a> и удали локальный <code>out/token.json</code>.</p>
       <p>Справка Google: <a href="https://developers.google.com/workspace/guides/create-credentials#desktop-app">Desktop-клиент</a>, <a href="https://support.google.com/cloud/answer/15549945">аудитория и тестовые пользователи</a>, <a href="https://developers.google.com/youtube/reporting/guides/authorization">авторизация YouTube Analytics</a>.</p>
+    </section>
+
+    <section id="production">
+      <h2>Опционально: без повторного входа каждые семь дней</h2>
+      <p>В своём проекте открой <a href="https://console.cloud.google.com/auth/branding">Branding</a> и заполни <strong>Application home page</strong> и <strong>Privacy policy link</strong> для своего OAuth-приложения. Затем открой <a href="https://console.cloud.google.com/auth/audience">Audience</a>, нажми <strong>Publish app</strong> и подтверди переход в <strong>In production</strong>. Если Kakapo попросит снова войти, запусти <code>/report</code>.</p>
+      <p>Переход в Production снимает ограничение в семь дней для режима Testing. Google может показать предупреждение или запросить верификацию приложения. <a href="https://support.google.com/cloud/answer/15549945">Справка Google о статусе публикации</a>.</p>
     </section>
   </main>
   <footer class="wrap bottom">
