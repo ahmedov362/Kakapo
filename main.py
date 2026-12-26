@@ -1,7 +1,6 @@
 import getpass
 import json
 import os
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -37,9 +36,7 @@ from terminal_text import plain_text
 from terminal_text import safe_print as print
 from tui import (
     CHAT_STYLE,
-    chat_input_at_bottom,
     debug_enabled,
-    reset_transcript_region,
     select_chat,
     set_output_mode,
     show_banner,
@@ -177,6 +174,7 @@ def main():
         '/help': 'Показать справку',
         '/verbose': 'Подробный вывод: /verbose on или /verbose off',
         '/debug': 'Переключить диагностическую информацию без секретов',
+        '/image-width': 'Ширина графиков в символах: /image-width 90 (40–120)',
         '/report': 'Отчёт YouTube: /report [дни] [compare] или /report all',
         '/new': 'Новый чат',
         '/del': 'Удалить чат (номер)',
@@ -307,30 +305,15 @@ def main():
 
     from video_context import VideoContext, video_request
     video_contexts = {}
-    used_transcript_region = False
     try:
         while True:
             try:
-                terminal = shutil.get_terminal_size()
-                framed = (
-                    sys.stdin.isatty() and sys.stdout.isatty() and os.environ.get("TERM") != "dumb"
-                    and terminal.columns >= 30 and terminal.lines >= 6
-                )
-                if framed:
-                    used_transcript_region = True
-                elif used_transcript_region:
-                    reset_transcript_region()
-                    used_transcript_region = False
-                with chat_input_at_bottom(framed):
-                    q = (session.prompt("❯ ", show_frame=framed) if session else input()).strip()
+                q = (session.prompt("❯ ", show_frame=True) if session else input()).strip()
                 if not q:
                     continue
                 elif q == "/exit":
                     break
                 elif q == "/setup":
-                    if used_transcript_region:
-                        reset_transcript_region()
-                        used_transcript_region = False
                     if configure_provider():
                         import importlib
                         importlib.reload(brain)
@@ -357,6 +340,18 @@ def main():
                         enabled = not debug_enabled() if not setting else setting == "on"
                         set_output_mode(debug=enabled)
                         print("Режим отладки включён (секреты скрыты)." if enabled else "Режим отладки выключен.")
+                    continue
+                elif q == "/image-width" or q.startswith("/image-width "):
+                    args = q.split()
+                    if len(args) != 2 or not args[1].isascii() or not args[1].isdecimal():
+                        print("Использование: /image-width <40–120>")
+                    else:
+                        try:
+                            tools.set_image_width(int(args[1]))
+                        except ValueError as exc:
+                            print(exc)
+                        else:
+                            print(f"Ширина графиков установлена: {args[1]} символов.")
                     continue
                 elif q in {"/", "/help"}:
                     print("\nДоступные команды:")
@@ -440,7 +435,7 @@ def main():
                 if resume is None:
                     context.pending = None
                     resume = video_request(q)
-                if framed:
+                if session:
                     show_chat_message(q)
                 turn = [{"role": "user", "content": q}]
                 selection = None
@@ -535,8 +530,6 @@ def main():
             except Exception as e:  # noqa: BLE001 — граница одного запроса пользователя
                 print(f"Неожиданная ошибка ({type(e).__name__}); Kakapo продолжает работать.")
     finally:
-        if used_transcript_region:
-            reset_transcript_region()
         sessions_update.end()
 
 
