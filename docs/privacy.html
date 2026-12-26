@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy Policy — Kakapo</title>
+  <meta name="description" content="How Kakapo handles chats, model requests, Google OAuth credentials, and YouTube Analytics data.">
+  <link rel="canonical" href="https://ahmedov362.github.io/Kakapo/privacy.html">
+  <link rel="icon" href="kakapo_logo.jpg">
+  <link rel="stylesheet" href="style.css?v=3">
+</head>
+<body>
+  <header class="wrap top">
+    <a class="brand" href="./"><img src="kakapo_logo.jpg" width="36" height="36" alt="">Kakapo</a>
+    <nav aria-label="Main navigation"><a href="./">Home</a></nav>
+  </header>
+  <main class="wrap privacy">
+    <h1>Privacy Policy</h1>
+    <p>Kakapo is an open-source terminal application that runs on your computer. It does not send telemetry to the project maintainers. Its network requests depend on the features and providers you choose.</p>
+
+    <section>
+      <h2>Chats and model providers</h2>
+      <p>Kakapo sends your prompt, relevant chat history, and tool results to the model endpoint you configure. Tool results may include excerpts of project files, command output, or YouTube reports. If you choose a remote endpoint, its provider receives that data and handles it under its own policies. For local processing, configure a model that runs on your computer.</p>
+      <p>Kakapo includes the optional <code>profile.txt</code> with local providers by default. Sharing it with a remote provider requires setting <code>KAKAPO_SHARE_PROFILE=1</code>.</p>
+    </section>
+
+    <section>
+      <h2>Google and YouTube data</h2>
+      <p>Kakapo uses YouTube API Services, including the YouTube Data API and YouTube Analytics API, to generate reports you request. With your Google authorization, it reads channel and video details, views, watch time, and traffic sources. The requested permissions are read-only. Sign-in takes place on Google's site.</p>
+      <p>Reports and charts can be saved locally. If you request an analysis in chat, the report text may be sent to your configured model, including a remote provider. Run <code>/report</code> directly to generate a report without sending it to a model.</p>
+      <p>Use of the YouTube features is subject to the <a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a>. See the <a href="https://policies.google.com/privacy">Google Privacy Policy</a> for how Google handles data.</p>
+    </section>
+
+    <section>
+      <h2>Local storage and deletion</h2>
+      <ul>
+        <li>Chats and session data are stored under <code>out/.chats/</code> and <code>out/.sessions/</code>. Input history is stored in <code>.kakapo_history</code>. Use <code>/del &lt;number&gt;</code> to delete a saved chat. You can remove session data and input history separately from your computer.</li>
+        <li>CSV reports and PNG charts are saved under <code>out/</code> and can be deleted individually.</li>
+        <li>Your OAuth client file is <code>out/client_secret.json</code>. Kakapo saves the authorized token in <code>out/token.json</code> with file permissions <code>0600</code>. To disconnect YouTube, remove access in your <a href="https://myaccount.google.com/permissions">Google Account settings</a> and delete <code>out/token.json</code>. This does not delete reports already on disk.</li>
+      </ul>
+      <p>Deleting a local chat or report does not remove copies already sent to a remote model provider.</p>
+    </section>
+
+    <section>
+      <h2>Website and contact</h2>
+      <p>This site does not include advertising or analytics scripts. It is hosted by GitHub Pages. See the <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub Privacy Statement</a> for hosting and site access data.</p>
+      <p>For privacy questions or complaints, contact the project maintainer through <a href="https://github.com/ahmedov362/Kakapo/issues">GitHub Issues</a>. Issues are public, so leave out tokens, API keys, and private report data.</p>
+    </section>
+  </main>
+  <footer class="wrap bottom">
+    <a href="./">Kakapo home</a>
+    <a href="https://github.com/ahmedov362/Kakapo">Kakapo on GitHub</a>
+  </footer>
+</body>
+</html>
