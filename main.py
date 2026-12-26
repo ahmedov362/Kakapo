@@ -1,5 +1,6 @@
 import getpass
 import json
+import math
 import os
 import subprocess
 import sys
@@ -24,6 +25,8 @@ from prompt_toolkit.history import DummyHistory, FileHistory
 import sessions_update
 import storage
 import tools
+from analytics_protocol import MAX_RESULT_BYTES, decode_result
+from bounded_process import OutputLimitExceeded, run_bounded
 from security import (
     CONFIG_KEYS,
     load_provider_config,
@@ -155,6 +158,43 @@ def system_message(system: str, brain) -> str:
     return f"{system}\n\n[ПРОФИЛЬ ПОЛЬЗОВАТЕЛЯ]\n{profile}" if profile else system
 
 
+def context_excerpt(text: str, limit: int) -> str:
+    if len(text) <= limit:
+        return text
+    marker = "\n[Часть текста сокращена]\n"
+    half = (limit - len(marker)) // 2
+    return text[:half] + marker + text[-half:]
+
+
+def compact_context(history, max_chars: int, current=()):
+    # Keep the current user request and all tool call/result pairs together.
+    occupied = sum(len(message.get("content") or "") for message in [history[0], *current])
+    recent = []
+    for message in reversed(history[1:]):
+        remaining = max_chars - occupied
+        if remaining < 256:
+            break
+        content = context_excerpt(message["content"], min(remaining, 4000))
+        recent.append({**message, "content": content})
+        occupied += len(content)
+    return [history[0], *reversed(recent), *current]
+
+
+def context_estimate(messages):
+    chars = sum(len(str(message.get("content", ""))) for message in messages)
+    return math.ceil(chars / 4), chars
+
+
+def context_char_limit() -> int:
+    try:
+        limit = int(os.environ.get("KAKAPO_CONTEXT_CHARS", "24000"))
+        if limit < 1:
+            raise ValueError
+    except ValueError:
+        raise ValueError("KAKAPO_CONTEXT_CHARS должен быть положительным целым числом.") from None
+    return limit
+
+
 def main():
     transcript = deque(maxlen=200)
 
@@ -184,6 +224,9 @@ def main():
     commands = {
         '/setup': 'Сменить провайдера, модель и ключ',
         '/doctor': 'Проверить подключение и настройки',
+        '/max-tokens': 'Задать лимит ответа: /max-tokens 2048',
+        '/report-mode': 'Режим отчётов для модели: /report-mode compact или full',
+        '/context': 'Показать примерный размер текущего контекста',
         '/help': 'Показать справку',
         '/verbose': 'Подробный вывод: /verbose on или /verbose off',
         '/debug': 'Переключить диагностическую информацию без секретов',
@@ -214,7 +257,7 @@ def main():
     except OSError:
         raise SystemExit("Небезопасный каталог out/ или служебных данных: симлинки запрещены.") from None
 
-    def load_chat(chat_id: str):
+    def load_chat(chat_id: str, *, allow_missing: bool = False):
         f = CHATS_DIR / f"chat_{chat_id}.json"
         msgs = [{
         "role": "system",
@@ -223,6 +266,8 @@ def main():
         try:
             raw = storage.read_text(f, root=tools.BASE_DIR, private=True)
         except FileNotFoundError:
+            if not allow_missing:
+                raise
             raw = None
         except UnicodeError:
             raw = ""
@@ -246,12 +291,23 @@ def main():
         ids = (Path(name).stem.removeprefix("chat_") for name in storage.list_directory(CHATS_DIR, root=tools.BASE_DIR)
                if name.startswith("chat_") and name.endswith(".json"))
         next_id = str(max((int(cid) for cid in ids if cid.isascii() and cid.isdecimal()), default=0) + 1)
-        chat, msgs = load_chat(next_id)
+        chat, msgs = load_chat(next_id, allow_missing=True)
         sessions_update.atomic_write_json(chat, [])
         return chat, msgs
 
     chat_file, messages = new_chat()
-    transcript.append(show_banner(brain.BACKEND, brain.MODEL))
+    banner = show_banner(brain.BACKEND, brain.MODEL)
+    transcript.append(banner)
+
+    def restore_transcript():
+        transcript.clear()
+        transcript.append(banner)
+        for message in messages[1:]:
+            content = message["content"]
+            if message["role"] == "user":
+                transcript.append(show_chat_message(content, display=False))
+            else:
+                transcript.append(render_answer(content))
     interactive = sys.stdin.isatty() and sys.stdout.isatty()
     from prompt_toolkit.key_binding import KeyBindings
     keys = KeyBindings()
@@ -324,6 +380,7 @@ def main():
 
     from video_context import VideoContext, video_request
     video_contexts = {}
+    compact_reports = True
 
     pending_images = deque(maxlen=4)
 
@@ -352,7 +409,7 @@ def main():
         try:
             console = Console()
             for entry in transcript:
-                console.print(entry)
+                console.print(entry, markup=False, highlight=False)
             for path, data, width in pending_images:
                 try:
                     status = tools.draw_terminal_image(path, data, width)
@@ -370,7 +427,7 @@ def main():
             app.full_screen = app.renderer.full_screen = True
 
     try:
-        with chat_screen(session):
+        with chat_screen(session, transcript):
             while True:
                 try:
                     if pending_images:
@@ -379,9 +436,11 @@ def main():
                         q = (session.prompt(" ❯ ") if session else input()).strip()
                     if not q:
                         continue
-                    elif q == "/exit":
+                    if q == "/exit":
                         break
-                    elif q == "/setup":
+                    if session and q.startswith("/"):
+                        transcript.append(show_chat_message(q, display=False))
+                    if q == "/setup":
                         if configure_provider():
                             import importlib
                             importlib.reload(brain)
@@ -391,6 +450,33 @@ def main():
                     elif q == "/doctor":
                         from diagnostics import doctor
                         print(doctor(brain))
+                        continue
+                    elif q.split(maxsplit=1)[0] == "/max-tokens":
+                        value = q.partition(" ")[2].strip()
+                        if not value.isascii() or not value.isdecimal() or len(value) > 9 or int(value) < 1:
+                            print("Использование: /max-tokens 2048")
+                        else:
+                            os.environ["KAKAPO_MAX_TOKENS"] = value
+                            print(f"Лимит ответа на эту сессию: {value} токенов.")
+                        continue
+                    elif q.split(maxsplit=1)[0] == "/report-mode":
+                        mode = q.partition(" ")[2].strip()
+                        if mode in {"compact", "full"}:
+                            compact_reports = mode == "compact"
+                        elif mode:
+                            print("Использование: /report-mode compact или full")
+                            continue
+                        print(f"Режим отчётов: {'compact' if compact_reports else 'full'}.")
+                        continue
+                    elif q == "/context":
+                        history = [dict(messages[0], content=system_message(SYSTEM, brain)), *messages[1:]]
+                        limit = context_char_limit()
+                        estimate = context_estimate(compact_context(history, limit))
+                        print(
+                            f"Контекст: около {estimate[0]:,} токенов, {estimate[1]:,} символов. "
+                            f"Лимит истории: {limit:,} символов. "
+                            f"Лимит ответа: {brain.response_token_limit()} токенов."
+                        )
                         continue
                     elif q == "/verbose" or q.startswith("/verbose "):
                         setting = q.partition(" ")[2].strip().casefold()
@@ -443,18 +529,41 @@ def main():
                             if len(args[0]) > 7 or int(args[0]) > maximum:
                                 print("Период выходит за допустимые календарные даты.")
                                 continue
-                        command = [sys.executable, str(tools.YT_SCRIPT), *(args or ["28"]), "--show-chart"]
+                        command = [sys.executable, str(tools.YT_SCRIPT), *(args or ["28"]), "--json"]
                         if compare:
                             command.append("--compare")
                         try:
-                            result = subprocess.run(command, cwd=tools.BASE_DIR, timeout=180, check=False)
+                            print("Собираю отчёт YouTube…")
+                            result = run_bounded(
+                                command, cwd=tools.BASE_DIR, timeout=180,
+                                max_stdout=MAX_RESULT_BYTES, max_stderr=32 * 1024,
+                            )
                             if result.returncode:
-                                print(f"Не удалось собрать отчёт (код {result.returncode}).")
+                                print(result.stderr.strip() or f"Не удалось собрать отчёт (код {result.returncode}).")
+                                continue
+                            try:
+                                report = decode_result(result.stdout)
+                            except ValueError:
+                                print("YouTube Analytics вернул отчёт в неожиданном формате.")
+                                continue
+                            print(report.rstrip())
+                            image_token = tools.image_display.set(display_image if session else None)
+                            try:
+                                for name in report.metadata["charts"]:
+                                    if interactive:
+                                        status = tools.show_any_image(tools.OUT_DIR / name)
+                                        if status != "Изображение будет показано в терминале.":
+                                            print(status)
+                            finally:
+                                tools.image_display.reset(image_token)
                         except subprocess.TimeoutExpired:
                             print("YouTube Analytics не завершил отчёт за 180 секунд.")
+                        except OutputLimitExceeded:
+                            print("Отчёт YouTube превысил допустимый размер.")
                         continue
                     elif q == "/new":
                         chat_file, messages = new_chat()
+                        restore_transcript()
                         print(f"Создан новый чат #{chat_file.stem.removeprefix('chat_')}")
                         continue
                     elif q.startswith("/del "):
@@ -471,6 +580,7 @@ def main():
                             print(f"Чат #{cid} удалён")
                             if chat_file == target:
                                 chat_file, messages = new_chat()
+                                restore_transcript()
                                 print(f"Открыт новый чат #{chat_file.stem.removeprefix('chat_')}")
                         else:
                             print(f"Чат #{cid} не найден")
@@ -479,6 +589,7 @@ def main():
                         selected = select_chat(chat_file)
                         if selected and selected != chat_file:
                             chat_file, messages = load_chat(selected.stem.removeprefix("chat_"))
+                            restore_transcript()
                             print(f"Открыт чат #{selected.stem.removeprefix('chat_')}")
                         continue
                     elif q.startswith("/chat "):
@@ -486,7 +597,12 @@ def main():
                         if not (cid.isascii() and cid.isdecimal()):
                             print("Укажи числовой номер чата.")
                             continue
-                        chat_file, messages = load_chat(cid)
+                        try:
+                            chat_file, messages = load_chat(cid)
+                        except FileNotFoundError:
+                            print(f"Чат #{cid} не найден. Список чатов: /chats.")
+                            continue
+                        restore_transcript()
                         print(f"Переключено на чат #{cid}")
                         continue
                     if q.startswith("/"):
@@ -523,9 +639,10 @@ def main():
                                 reply = SimpleNamespace(message=SimpleNamespace(tool_calls=[call]), assistant_message=assistant)
                             else:
                                 history = [dict(messages[0], content=system_message(SYSTEM, brain)), *messages[1:]]
-                                if context.context_message():
-                                    history.append(context.context_message())
-                                reply = brain.ask([*history, *turn], allow_tools=round_num < 8)
+                                video_message = context.context_message()
+                                turn_context = [video_message] if video_message else []
+                                request_messages = compact_context(history, context_char_limit(), [*turn_context, *turn])
+                                reply = brain.ask(request_messages, allow_tools=round_num < 8)
                         except KeyboardInterrupt:
                             print("Ответ отменён.")
                             break
@@ -571,7 +688,11 @@ def main():
                                     break
                             show_tool_result(str(result))
 
-                            tm = {"role": "tool", "content": str(result)}
+                            model_text = str(result)
+                            if compact_reports and name == "yt_analytics":
+                                model_text = "\n".join(line for line in model_text.splitlines() if line.strip())
+                                model_text = context_excerpt(model_text, 6000)
+                            tm = {"role": "tool", "content": model_text}
                             if backend == "ollama":
                                 tm["tool_name"] = name
                             if getattr(call, "id", None):

@@ -399,8 +399,9 @@ def yt_analytics(
                 display_result = show_any_image(OUT_DIR / name)
                 if display_result != "Картинка успешно выведена":
                     notes.append(display_result)
-        text = str(output) + ("\n" + "\n".join(notes) if notes else "")
-        return AnalyticsResult(text, output.metadata)
+        if notes:
+            output = AnalyticsResult(str(output) + "\n" + "\n".join(notes), output.metadata)
+        return output
     except subprocess.TimeoutExpired:
         return "YouTube API не ответил за 90 секунд."
     except OutputLimitExceeded:
