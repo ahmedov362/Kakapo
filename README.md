@@ -198,37 +198,6 @@ with a remote provider, set `KAKAPO_SHARE_PROFILE=1`. Changing provider settings
 disables remote profile sharing again. Saved provider settings are parsed as data, never executed as shell code;
 the settings directory and file must have permissions `0700` and `0600` respectively.
 
-## Phone notifications for new audits
-
-`report_watch.py` checks Google Docs metadata: names, versions and modification times.
-It matches documents whose names contain Kakapo/какапо and audit/аудит/report/отчёт.
-It does not download document text or send it to ntfy. Notifications contain only counts of new
-and updated reports; metadata-only edits can also count as updates.
-
-1. Install ntfy on your phone and subscribe to a random topic on `ntfy.sh`.
-2. Enable Google Drive API in your Desktop OAuth client's Google Cloud project.
-   Save the client file as `out/client_secret.json`; the YouTube client can be reused.
-3. Save your topic and sign in to Google once:
-
-```bash
-uv run --locked python report_watch.py --setup --topic YOUR_RANDOM_TOPIC
-uv run --locked python report_watch.py --login
-uv run --locked python report_watch.py --test-notification
-uv run --locked python report_watch.py --watch --interval 300
-```
-
-The first successful poll records a baseline without notifying about old reports. Subsequent
-polls check for changes every five minutes while the process runs. Use `--once` for a single
-check and Ctrl+C to stop watching. Your computer must remain on and connected to the internet.
-
-Google access is limited to Drive metadata read-only. Settings, a separate OAuth token and
-state are stored in `out/.report-watch/` with mode `0600`, in a `0700` directory excluded from Git.
-The existing YouTube token stays unchanged. Add `--folder-id FOLDER_ID` to `--setup` to restrict
-search to one folder. Changing the folder establishes a new baseline. Failed sends are not
-marked as processed, so the next poll retries; ambiguous network failures can cause a duplicate
-notification. Errors are shown in the terminal. The ChatGPT Drive connection does not replace
-this script's separate Google sign-in.
-
 Model file reads validate ownership and a single hard link on the opened descriptor before
 reading text or decoding images. Env/SSH names are normalized across case and separators;
 obvious private-key headers and credential assignments in text/config files are also blocked.
