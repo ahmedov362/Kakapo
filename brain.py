@@ -149,6 +149,7 @@ def _tool_namespace(name, arguments, tc_id=None):
 
 
 def _ask_ollama(messages, allow_tools=True):
+    import httpx
     from ollama import Client, ResponseError
 
     try:
@@ -160,6 +161,7 @@ def _ask_ollama(messages, allow_tools=True):
     t0 = time.perf_counter()
     parts, calls = [], []
     final = None
+    last_render = 0.0
     try:
         stream = Client(host=ollama_endpoint(), timeout=timeout, follow_redirects=False).chat(
             model=MODEL, messages=messages, think=False, stream=True,
@@ -171,11 +173,16 @@ def _ask_ollama(messages, allow_tools=True):
                     final = chunk
                     if chunk.message.content:
                         parts.append(chunk.message.content)
-                        live.update(render_answer("".join(parts)))
+                        now = time.monotonic()
+                        if now - last_render >= 0.1:
+                            live.update(render_answer("".join(parts)))
+                            last_render = now
                     calls.extend(chunk.message.tool_calls or [])
             finally:
                 stream.close()
-    except ResponseError as exc:
+        if parts:
+            live.update(render_answer("".join(parts)))
+    except (ResponseError, httpx.HTTPError, ConnectionError) as exc:
         raise RuntimeError(f"Ollama ({MODEL}): {exc}") from exc
     if final is None or not final.done:
         raise RuntimeError("Поток Ollama завершился без подтверждения окончания ответа.")
@@ -270,6 +277,7 @@ def _ask_openai_compatible(messages, allow_tools=True):
     finish_reason = None
 
     with Live(console=console, refresh_per_second=15) as live:
+        last_render = 0.0
         for chunk in stream:
             if getattr(chunk, "usage", None):
                 usage = chunk.usage
@@ -283,7 +291,10 @@ def _ask_openai_compatible(messages, allow_tools=True):
             delta = choice.delta
             if delta.content:
                 text_parts.append(delta.content)
-                live.update(render_answer("".join(text_parts)))
+                now = time.monotonic()
+                if now - last_render >= 0.1:
+                    live.update(render_answer("".join(text_parts)))
+                    last_render = now
             for tc in delta.tool_calls or []:
                 item = tc_map.setdefault(tc.index, {"id": "", "name": "", "args": ""})
                 item["id"] += tc.id or ""
@@ -292,6 +303,8 @@ def _ask_openai_compatible(messages, allow_tools=True):
                         item["name"] += tc.function.name
                     if tc.function.arguments:
                         item["args"] += tc.function.arguments
+        if text_parts:
+            live.update(render_answer("".join(text_parts)))
 
     content_str = "".join(text_parts)
     tcs = []

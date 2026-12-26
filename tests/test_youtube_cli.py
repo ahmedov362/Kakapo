@@ -11,12 +11,13 @@ class YoutubeCliTests(unittest.TestCase):
     def test_bad_days_and_corrupted_token(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            for name in ("yt_analytics.py", "sessions_update.py", "storage.py", "terminal_text.py"):
+            for name in ("yt_analytics.py", "sessions_update.py", "storage.py", "terminal_text.py", "oauth_config.py", "analytics_protocol.py"):
                 shutil.copy(name, root / name)
             (root / "out").mkdir()
             (root / "out/token.json").write_text("{invalid", encoding="utf-8")
             env = dict(os.environ, MPLCONFIGDIR=temp)
             for args, expected in ((["abc"], "укажи число дней"),
+                                   (["--from-date=0001-01-01", "--to-date=2026-12-25"], "Явный диапазон ограничен"),
                                    (["--no-browser"], "Файл OAuth-токена повреждён")):
                 with self.subTest(args=args):
                     result = subprocess.run(

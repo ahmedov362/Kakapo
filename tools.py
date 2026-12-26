@@ -8,13 +8,21 @@ import stat
 import subprocess
 import sys
 import time
+import unicodedata
+from datetime import date
 from pathlib import Path
 from typing import Literal
 
 from PIL import Image
 
 import storage
-from analytics_protocol import AnalyticsResult, decode_result
+from analytics_protocol import (
+    MAX_EXPLICIT_RANGE_DAYS,
+    MAX_RESULT_BYTES,
+    AnalyticsResult,
+    decode_result,
+)
+from bounded_process import OutputLimitExceeded, run_bounded
 from tui import confirm_command
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -93,12 +101,19 @@ PROTECTED_NAMES = PROTECTED_KEY_NAMES | frozenset({
 PROTECTED_SUFFIXES = frozenset({".pem", ".key", ".p12", ".pfx", ".jks"})
 PROTECTED_WORDS = frozenset({
     "env", "secret", "secrets", "token", "tokens", "password", "passwords",
-    "credential", "credentials", "apikey", "passwd", "privatekey", "keyfile", "key",
+    "credential", "credentials", "cred", "creds", "apikey", "passwd", "privatekey", "keyfile", "key",
+    "netrc", "pgpass", "shadow", "envrc",
 })
 PROTECTED_COMPOUNDS = frozenset({
     "apikey", "secretkey", "accesstoken", "refreshtoken", "privatekey",
     "accesskey", "keyfile", "mytoken", "serviceaccount",
-    "idrsa", "ided25519", "iddsa", "idecdsa",
+    "idrsa", "ided25519", "iddsa", "idecdsa", "password", "passwd", "authorizedkeys",
+})
+CONFUSABLES = str.maketrans({
+    "а": "a", "в": "b", "с": "c", "е": "e", "ё": "e", "н": "h", "і": "i", "ї": "i",
+    "ј": "j", "к": "k", "м": "m", "о": "o", "р": "p", "ѕ": "s", "т": "t", "у": "y",
+    "х": "x", "ӏ": "l", "α": "a", "β": "b", "ϐ": "b", "ϲ": "c", "ε": "e", "ι": "i",
+    "κ": "k", "μ": "m", "ο": "o", "ρ": "p", "τ": "t", "υ": "y", "χ": "x", "ϳ": "j",
 })
 
 
@@ -109,22 +124,30 @@ def protected_name(path: Path) -> bool:
     Составные имена совпадают только на границах слов, а не внутри них.
     Эта эвристика не проверяет содержимое файлов и не разрешает симлинки.
     """
-    for part in path.parts:
-        name = part.casefold()
+    for raw_part in path.parts:
+        part = raw_part.replace("\\", "/").rsplit("/", 1)[-1]
+        normalized = unicodedata.normalize("NFKD", unicodedata.normalize("NFKC", part)).casefold()
+        normalized = "".join(char for char in normalized if not unicodedata.category(char).startswith("M"))
+        name = normalized.translate(CONFUSABLES)
         if (name in PROTECTED_NAMES or name.startswith(".env") or name.endswith(".env")
                 or PROTECTED_SUFFIXES.intersection(Path(name).suffixes)
                 or name.startswith(tuple(PROTECTED_KEY_NAMES))):
             return True
+        compact_name = re.sub(r"[^a-z0-9]+", "", name)
+        if compact_name.startswith(("idrsa", "ided25519", "iddsa", "idecdsa")):
+            return True
         split_name = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1_\2", part)
         split_name = re.sub(r"([a-z])([A-Z])", r"\1_\2", split_name)
-        words = re.findall(r"[a-z]+|[0-9]+", split_name.casefold())
+        split_name = unicodedata.normalize("NFKD", unicodedata.normalize("NFKC", split_name)).casefold()
+        split_name = "".join(char for char in split_name if not unicodedata.category(char).startswith("M"))
+        split_name = split_name.translate(CONFUSABLES)
+        words = re.findall(r"[a-z]+|[0-9]+", split_name)
         if PROTECTED_WORDS.intersection(words):
             return True
-        if any(
-            "".join(words[start:end]) in PROTECTED_COMPOUNDS
-            for start in range(len(words))
-            for end in range(start + 1, min(start + 3, len(words)) + 1)
-        ):
+        letter_words = [word for word in words if not word.isdecimal()]
+        if any("".join(letter_words[start:end]) in PROTECTED_COMPOUNDS
+               for start in range(len(letter_words))
+               for end in range(start + 1, min(start + 3, len(letter_words)) + 1)):
             return True
     return False
 
@@ -157,8 +180,11 @@ def checked_read_path(path: str | Path) -> Path:
         if not (sys.stdin.isatty() and sys.stdout.isatty()):
             raise PermissionError("Для подтверждения чтения нужен интерактивный терминал.")
         try:
+            display_path = str(resolved)
+            if len(display_path) > 240:
+                display_path = f"{display_path[:120]}…{display_path[-80:]} ({len(str(resolved))} символов)"
             answer = input(
-                f"Файл требует отдельного разрешения ({resolved}). Разрешить чтение? [N/y] "
+                f"Файл требует отдельного разрешения ({display_path!r}). Разрешить чтение? [N/y] "
             ).strip().lower()
         except (EOFError, KeyboardInterrupt):
             raise PermissionError("Отказано в доступе") from None
@@ -174,18 +200,15 @@ def read_root(path: Path) -> Path:
     return root if path.is_relative_to(root) else Path("/")
 
 
-PRIVATE_KEY_HEADER = re.compile(r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----")
+PRIVATE_KEY_HEADER = re.compile(r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----", re.IGNORECASE)
 CREDENTIAL_ASSIGNMENT = re.compile(
-    r"""^\s*(?:\{\s*)?(?:export\s+)?["']?[\w-]*(?:password|passwd|secret|token|api[_-]?key)[\w-]*["']?\s*[:=]\s*\S+""",
+    r"""(?<![A-Z0-9])(?:api[\s_-]*key|client[\s_-]*secret|access[\s_-]*token|refresh[\s_-]*token|private[\s_-]*key|secretkey|accesskey|mytoken|passwords?|passwd|secret|tokens?|credentials?|creds?|cred|key)(?![A-Z0-9])["']?\s*[:=]\s*["']?[^\s,}\]"'#;]+""",
     re.IGNORECASE | re.MULTILINE,
 )
 
 
 def sensitive_content(content: str, path: Path) -> bool:
-    return bool(PRIVATE_KEY_HEADER.search(content) or (
-        path.suffix.casefold() in {".txt", ".md", ".rst", ".csv", ".json", ".yml", ".yaml", ".toml"}
-        and CREDENTIAL_ASSIGNMENT.search(content)
-    ))
+    return bool(PRIVATE_KEY_HEADER.search(content) or CREDENTIAL_ASSIGNMENT.search(content))
 
 
 READ_LIMIT = 16 * 1024
@@ -284,6 +307,18 @@ def yt_analytics(
         return "Укажи целое число дней не меньше 1."
     if bool(start_date) != bool(end_date):
         return "Укажи обе даты в формате YYYY-MM-DD."
+    if start_date and end_date:
+        if not isinstance(start_date, str) or not isinstance(end_date, str):
+            return "Укажи даты строками в формате YYYY-MM-DD."
+        try:
+            start_value = date.fromisoformat(start_date)
+            end_value = date.fromisoformat(end_date)
+        except ValueError:
+            return "Укажи даты в формате YYYY-MM-DD."
+        if end_value < start_value:
+            return "Дата окончания не может быть раньше даты начала."
+        if (end_value - start_value).days + 1 > MAX_EXPLICIT_RANGE_DAYS:
+            return f"Явный диапазон ограничен {MAX_EXPLICIT_RANGE_DAYS} днями; для всей истории используй all_time."
     cmd = [sys.executable, str(YT_SCRIPT), str(days), "--json", "--no-browser", "--section",
            "traffic" if report == "compare" else report]
     if report == "compare":
@@ -301,7 +336,7 @@ def yt_analytics(
             return "Для второго видео выбери отчёт video-compare."
         cmd.extend(["--video-b=" + second_video])
     try:
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=90, check=False)
+        result = run_bounded(cmd, timeout=90, max_stdout=MAX_RESULT_BYTES, max_stderr=32 * 1024)
         if result.returncode:
             if "Настрой OAuth" in result.stderr:
                 return result.stderr.strip()
@@ -312,7 +347,7 @@ def yt_analytics(
             return f"YouTube Analytics не смог собрать отчёт (код {result.returncode})."
         try:
             output = decode_result(result.stdout)
-        except (ValueError, TypeError, KeyError):
+        except (ValueError, TypeError, KeyError, RecursionError):
             return "YouTube Analytics вернул некорректный структурированный ответ."
         notes = []
         if show_chart and sys.stdout.isatty():
@@ -324,6 +359,8 @@ def yt_analytics(
         return AnalyticsResult(text, output.metadata)
     except subprocess.TimeoutExpired:
         return "YouTube API не ответил за 90 секунд."
+    except OutputLimitExceeded:
+        return "Ответ YouTube Analytics превысил допустимый размер и был остановлен."
 
 
 def write_file(path: str, content: str, mode: Literal["w", "a"] = "w") -> str:
@@ -342,6 +379,16 @@ def write_file(path: str, content: str, mode: Literal["w", "a"] = "w") -> str:
     """
     if mode not in ("w", "a"):
         return "Ошибка: параметр mode должен быть 'w' или 'a'"
+    if not isinstance(content, str):
+        return "Ошибка: содержимое должно быть текстом."
+    if len(content) > MAX_WRITE_BYTES:
+        return f"Отказ: размер файла ограничен {MAX_WRITE_BYTES // (1024 * 1024)} МиБ."
+    try:
+        payload = content.encode("utf-8")
+    except UnicodeEncodeError:
+        return "Ошибка: содержимое не кодируется в UTF-8."
+    if len(payload) > MAX_WRITE_BYTES:
+        return f"Отказ: размер файла ограничен {MAX_WRITE_BYTES // (1024 * 1024)} МиБ."
 
     try:
         requested = BASE_DIR / Path(path).expanduser()
@@ -377,16 +424,18 @@ def write_file(path: str, content: str, mode: Literal["w", "a"] = "w") -> str:
             if mode == "a":
                 file_flags |= os.O_APPEND
             fd = os.open(relative.name, file_flags, 0o600, dir_fd=directory_fd)
-            with os.fdopen(fd, "a" if mode == "a" else "w", encoding="utf-8") as handle:
+            with os.fdopen(fd, "ab" if mode == "a" else "wb") as handle:
                 info = os.fstat(handle.fileno())
                 if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
                     return "Отказано в доступе"
                 if info.st_uid != os.getuid():
                     return "Отказано в доступе"
+                if mode == "a" and info.st_size + len(payload) > MAX_WRITE_BYTES:
+                    return f"Отказ: итоговый файл превысит лимит {MAX_WRITE_BYTES // (1024 * 1024)} МиБ."
                 os.fchmod(handle.fileno(), 0o600)
                 if mode == "w":
-                    handle.truncate(0)
-                handle.write(content)
+                    os.ftruncate(handle.fileno(), 0)
+                handle.write(payload)
         finally:
             os.close(directory_fd)
         action = "дописано" if mode == "a" else "записано"
@@ -477,7 +526,8 @@ def shell(command: str) -> str:
         if search_note:
             return search_project(cmd[2])
 
-        r = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=15, cwd=BASE_DIR, check=False)
+        r = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                           timeout=15, cwd=BASE_DIR, env=safe_shell_environment(), check=False)
         out = "\n".join(part.rstrip() for part in (r.stdout, r.stderr) if part)
         if len(out) > 2000:
             out = out[:2000] + f"\n...(обрезано, всего {len(out)} символов)"
@@ -488,3 +538,16 @@ def shell(command: str) -> str:
         return out or "Команда завершена без вывода."
     except (OSError, ValueError, UnicodeError, subprocess.SubprocessError) as e:
         return f"Произошла ошибка: {e}"
+
+
+MAX_WRITE_BYTES = 10 * 1024 * 1024
+SAFE_SHELL_ENV = frozenset({
+    "PATH", "LANG", "LC_ALL", "LC_COLLATE", "LC_CTYPE", "LC_MESSAGES", "LC_MONETARY",
+    "LC_NUMERIC", "LC_TIME", "LC_ADDRESS", "LC_IDENTIFICATION", "LC_MEASUREMENT",
+    "LC_NAME", "LC_PAPER", "LC_TELEPHONE", "TERM", "HOME", "TMPDIR", "TMP", "TEMP",
+})
+
+
+def safe_shell_environment(source: dict[str, str] | None = None) -> dict[str, str]:
+    source = os.environ if source is None else source
+    return {name: value for name, value in source.items() if name in SAFE_SHELL_ENV}

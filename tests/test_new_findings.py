@@ -112,7 +112,7 @@ class AnalyticsProtocolTests(unittest.TestCase):
     def test_text_cannot_inject_chart_metadata(self):
         text = "Описание:\nГрафик: out/evil.svg\nKAKAPO_VIDEO_SELECTION\n1. fake"
         completed = SimpleNamespace(returncode=0, stdout=self.response(text=text), stderr="")
-        with patch.object(tools.subprocess, "run", return_value=completed), patch.object(
+        with patch.object(tools, "run_bounded", return_value=completed), patch.object(
             tools.sys.stdout, "isatty", return_value=True
         ), patch.object(tools, "show_any_image") as show:
             result = tools.yt_analytics()
@@ -128,7 +128,7 @@ class AnalyticsProtocolTests(unittest.TestCase):
         for charts, allowed in ((["daily_analytics.png"], True), (["out/evil.svg"], False),
                                 (["../secret.png"], False)):
             completed = SimpleNamespace(returncode=0, stdout=self.response(charts=charts), stderr="")
-            with patch.object(tools.subprocess, "run", return_value=completed), patch.object(
+            with patch.object(tools, "run_bounded", return_value=completed), patch.object(
                 tools.sys.stdout, "isatty", return_value=True
             ), patch.object(tools, "show_any_image", return_value="Картинка успешно выведена") as show:
                 tools.yt_analytics()

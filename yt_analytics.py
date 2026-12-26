@@ -22,6 +22,8 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import storage
+from analytics_protocol import MAX_EXPLICIT_RANGE_DAYS
+from oauth_config import canonical_google_client_config
 from sessions_update import atomic_write_json
 from terminal_text import one_line
 from terminal_text import safe_print as print
@@ -85,6 +87,8 @@ def run_report(metadata, argv):
         if args.all_time or not (args.from_date and args.to_date and args.from_date <= args.to_date
                                  and args.to_date <= end_date):
             parser.error("Укажи корректные даты YYYY-MM-DD по вчера включительно; --all-time с датами не используется.")
+        if (args.to_date - args.from_date).days + 1 > MAX_EXPLICIT_RANGE_DAYS:
+            parser.error(f"Явный диапазон ограничен {MAX_EXPLICIT_RANGE_DAYS} днями; для всей истории используй --all-time.")
         start_date, end_date = args.from_date, args.to_date
     if args.video_b and args.section != "video-compare":
         parser.error("--video-b используется с --section video-compare.")
@@ -123,7 +127,9 @@ def run_report(metadata, argv):
         if args.no_browser:
             parser.exit(2, "Настрой OAuth (out/client_secret.json) и выполни /report вручную, чтобы подтвердить доступ.\n")
         try:
-            client_data = json.loads(storage.read_text(CLIENT, root=BASE_DIR, private=True))
+            client_data = canonical_google_client_config(
+                json.loads(storage.read_text(CLIENT, root=BASE_DIR, private=True))
+            )
             flow = InstalledAppFlow.from_client_config(client_data, SCOPES)
         except (OSError, ValueError, TypeError, AttributeError):
             parser.exit(2, "Проверь out/client_secret.json: требуется обычный файл OAuth-клиента без ссылок.\n")

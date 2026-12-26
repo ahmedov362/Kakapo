@@ -8,6 +8,9 @@ from terminal_text import one_line, plain_text
 CHART_NAMES = frozenset({"top_videos.png", "video_comparison.png", "daily_analytics.png",
                          "traffic_comparison.png", "traffic_sources.png"})
 VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
+MAX_RESULT_BYTES = 1024 * 1024
+MAX_RESULT_TEXT_CHARS = 100_000
+MAX_EXPLICIT_RANGE_DAYS = 3650
 
 
 class AnalyticsResult(str):
@@ -24,9 +27,17 @@ def video(value) -> dict:
 
 
 def decode_result(output: str) -> AnalyticsResult:
-    result = json.loads(output)
-    if not isinstance(result, dict) or result.get("schema") != 1 or not isinstance(result.get("text"), str):
+    if not isinstance(output, str) or len(output.encode("utf-8")) > MAX_RESULT_BYTES:
+        raise ValueError("Ответ аналитики превышает лимит размера.")
+    try:
+        result = json.loads(output)
+    except RecursionError:
+        raise ValueError("Слишком глубокая вложенность JSON в ответе аналитики.") from None
+    if (not isinstance(result, dict) or type(result.get("schema")) is not int or result["schema"] != 1
+            or not isinstance(result.get("text"), str)):
         raise ValueError("Некорректный формат ответа аналитики.")
+    if len(result["text"]) > MAX_RESULT_TEXT_CHARS:
+        raise ValueError("Текст отчёта превышает лимит размера.")
     charts = result.get("charts", [])
     videos = result.get("videos", [])
     if (not isinstance(charts, list) or not all(isinstance(item, str) and item in CHART_NAMES for item in charts)
