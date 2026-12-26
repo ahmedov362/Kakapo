@@ -25,7 +25,8 @@ def _now_iso() -> str:
 
 def _load_json(path: Path, default):
     try:
-        return json.loads(storage.read_text(path, root=BASE_DIR, private=True))
+        value = json.loads(storage.read_text(path, root=BASE_DIR, private=True))
+        return value if isinstance(value, type(default)) else default
     except (FileNotFoundError, json.JSONDecodeError):
         return default
 
@@ -40,7 +41,8 @@ def touch(query: str, files: list[str] | None = None) -> None:
     cur = _load_json(CURRENT, {})
 
     # Если сессия от прошлого дня — переносим её в history.json
-    if cur and cur.get("started_at", "")[:10] != today:
+    started_at = cur.get("started_at") if isinstance(cur, dict) else None
+    if cur and (not isinstance(started_at, str) or started_at[:10] != today):
         end()
         cur = {}
 
@@ -62,10 +64,12 @@ def touch(query: str, files: list[str] | None = None) -> None:
 
 def end() -> None:
     cur = _load_json(CURRENT, {})
-    if not cur:
+    if not isinstance(cur, dict) or not cur:
         return
     cur["ended_at"] = _now_iso()
     history = _load_json(HISTORY, [])
+    if not isinstance(history, list):
+        history = []
     history.append(cur)
     atomic_write_json(HISTORY, history)
     storage.remove_file(CURRENT, root=BASE_DIR, missing_ok=True)

@@ -56,9 +56,14 @@ def confirm_command(command: str, directory: Path, note: str = "") -> bool:
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         return False
 
+    safe_command = plain_text(command)
+    if len(safe_command) > 700:
+        preview = f"{safe_command[:400]} …(обрезано, всего {len(safe_command)} символов)… {safe_command[-200:]}"
+    else:
+        preview = safe_command
     title = [
         ("bold", "Разрешить запуск команды?\n"),
-        ("", f"{command!r}\n"),
+        ("", f"{preview!r}\n"),
         ("", f"Рабочая папка: {str(directory)!r}\n"),
     ]
     if note:
