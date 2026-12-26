@@ -1,6 +1,6 @@
 [project]
 name = "kakapo"
-version = "2.5.3"
+version = "2.5.4"
 description = "Linux terminal AI agent with YouTube Analytics"
 readme = "README.md"
 requires-python = ">=3.14"
