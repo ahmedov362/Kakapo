@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Как подключить YouTube Analytics — Kakapo</title>
+  <meta name="description" content="Настройка Google Cloud, скачивание OAuth JSON и запуск первого отчёта YouTube Analytics в Kakapo.">
+  <link rel="canonical" href="https://ahmedov362.github.io/Kakapo/youtube-setup.html">
+  <link rel="icon" href="kakapo_logo.jpg">
+  <link rel="stylesheet" href="style.css?v=3">
+</head>
+<body>
+  <header class="wrap top">
+    <a class="brand" href="./"><img src="kakapo_logo.jpg" width="36" height="36" alt="">Kakapo</a>
+    <nav aria-label="Навигация"><a href="./">Главная</a></nav>
+  </header>
+  <main class="wrap privacy">
+    <h1>Как подключить YouTube Analytics</h1>
+    <p>Понадобятся установленный Kakapo, браузер и аккаунт Google с доступом к аналитике нужного канала. Ты скачиваешь <code>client_secret.json</code>. Kakapo создаст <code>token.json</code> после подтверждения доступа.</p>
+
+    <section>
+      <h2>1. Создай проект и включи оба API</h2>
+      <ol>
+        <li>Открой <a href="https://console.cloud.google.com/projectcreate">создание проекта Google Cloud</a>, задай имя, например <strong>Kakapo YouTube</strong>, и нажми <strong>Create</strong>.</li>
+        <li>Выбери проект в верхней панели Google Cloud. Открой <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com">YouTube Data API v3</a> и нажми <strong>Enable</strong>.</li>
+        <li>В том же проекте открой <a href="https://console.cloud.google.com/apis/library/youtubeanalytics.googleapis.com">YouTube Analytics API</a> и тоже нажми <strong>Enable</strong>.</li>
+      </ol>
+      <p>Data API нужен для сведений о канале и роликах, Analytics API — для просмотров, времени просмотра и источников трафика. Отдельный API key для Kakapo не нужен.</p>
+    </section>
+
+    <section>
+      <h2>2. Настрой экран входа в Google</h2>
+      <ol>
+        <li>Открой <a href="https://console.cloud.google.com/auth/overview">Google Auth Platform</a> в том же проекте. Нажми <strong>Get started</strong>, если видишь эту кнопку. Укажи название приложения, адрес поддержки и контактный email.</li>
+        <li>Для обычного аккаунта Google выбери аудиторию <strong>External</strong>. Для личной настройки оставь статус <strong>Testing</strong>.</li>
+        <li>На странице <a href="https://console.cloud.google.com/auth/audience">Audience</a> в разделе <strong>Test users</strong> нажми <strong>Add users</strong>. Добавь email аккаунта, которым будешь входить в браузере.</li>
+        <li>На странице <a href="https://console.cloud.google.com/auth/scopes">Data Access</a> нажми <strong>Add or remove scopes</strong>. Добавь и сохрани два разрешения для чтения:</li>
+      </ol>
+      <pre><code>https://www.googleapis.com/auth/youtube.readonly
+https://www.googleapis.com/auth/yt-analytics.readonly</code></pre>
+    </section>
+
+    <section>
+      <h2>3. Создай Desktop client и скачай JSON</h2>
+      <ol>
+        <li>Открой <a href="https://console.cloud.google.com/auth/clients">Clients</a> и нажми <strong>Create client</strong>.</li>
+        <li>В поле <strong>Application type</strong> выбери <strong>Desktop app</strong>. Введи имя клиента и нажми <strong>Create</strong>. Kakapo сам настроит локальный адрес возврата при входе.</li>
+        <li>Нажми <strong>Download JSON</strong> при создании клиента и сохрани файл. Переименуй его в <code>client_secret.json</code> и положи в папку <code>out/</code> внутри Kakapo.</li>
+      </ol>
+      <p>Пример из корня проекта. Замени <code>client_secret_….json</code> на имя скачанного файла:</p>
+      <pre><code>mkdir -p out
+chmod 700 out
+install -m 600 "$HOME/Downloads/client_secret_….json" out/client_secret.json</code></pre>
+      <p>Оба OAuth-файла должны оставаться локальными. Не добавляй их в Git и не отправляй в чат или GitHub Issues.</p>
+    </section>
+
+    <section>
+      <h2>4. Запусти первый отчёт</h2>
+      <p>Введи <code>/report</code> в Kakapo или запусти из папки проекта:</p>
+      <pre><code>uv run --locked python yt_analytics.py 28</code></pre>
+      <ol>
+        <li>В браузере войди аккаунтом, который добавил в <strong>Test users</strong> и у которого есть доступ к каналу. Проверь имя приложения и права, затем подтверди доступ.</li>
+        <li>Вернись в терминал. В <code>out/token.json</code> появится токен. Убедись, что в отчёте показан нужный канал. CSV и PNG, если для них есть данные, сохраняются в <code>out/</code>.</li>
+      </ol>
+      <p>Дальше можно использовать <code>/report 7</code>, <code>/report 28 compare</code> или <code>/report all</code>. Прямой отчёт не отправляется модели. Если попросить модель проанализировать YouTube в чате, текст отчёта получит выбранный провайдер.</p>
+    </section>
+
+    <section>
+      <h2>Если вход или отчёт не получился</h2>
+      <ul>
+        <li><strong>Access blocked или 403 при входе.</strong> Сверь аккаунт со списком <strong>Test users</strong> в проекте, из которого скачан JSON. Для рабочего аккаунта доступ может ограничивать администратор.</li>
+        <li><strong>Файл не найден или invalid_client.</strong> Проверь путь <code>out/client_secret.json</code> и тип <strong>Desktop app</strong>. Если клиент удалён или секрет обновился, замени локальный JSON актуальным. Если остался токен от старого клиента, переименуй <code>out/token.json</code> и повтори вход.</li>
+        <li><strong>Google снова просит войти.</strong> В режиме <strong>External / Testing</strong> авторизация с YouTube-разрешениями истекает через семь дней. Снова запусти <code>/report</code> вручную.</li>
+        <li><strong>API disabled или quotaExceeded.</strong> Проверь оба API в проекте своего Desktop-клиента. При исчерпанной квоте проверь использование API в Google Cloud и дождись сброса соответствующего лимита.</li>
+        <li><strong>Выбран другой канал.</strong> Переименуй <code>out/token.json</code> и авторизуйся заново с нужным аккаунтом.</li>
+      </ul>
+      <p>Чтобы отключить Kakapo от YouTube, отзови доступ в <a href="https://myaccount.google.com/permissions">настройках аккаунта Google</a> и удали локальный <code>out/token.json</code>.</p>
+      <p>Справка Google: <a href="https://developers.google.com/workspace/guides/create-credentials#desktop-app">Desktop-клиент</a>, <a href="https://support.google.com/cloud/answer/15549945">аудитория и тестовые пользователи</a>, <a href="https://developers.google.com/youtube/reporting/guides/authorization">авторизация YouTube Analytics</a>.</p>
+    </section>
+  </main>
+  <footer class="wrap bottom">
+    <a href="./">Главная</a>
+    <a href="privacy.html" lang="en">Privacy Policy</a>
+    <a href="https://github.com/ahmedov362/Kakapo/issues">Сообщить о проблеме</a>
+  </footer>
+</body>
+</html>

@@ -138,6 +138,8 @@ Chat files are stored in `out/.chats/`. Prompt-toolkit input history is stored i
 
 ## YouTube Analytics setup
 
+[Detailed YouTube OAuth walkthrough (Russian)](https://ahmedov362.github.io/Kakapo/youtube-setup.html)
+
 With a model that supports tool calling, ask Kakapo for channel totals, top videos, traffic sources, daily views and watch time, or a comparison with the preceding period. You can give exact dates or ask for the daily trend of a video using its YouTube link, ID, or title. Two videos can be compared over the same number of first days after publication. Ambiguous title searches display the original YouTube titles and links for you to choose from. Use `/report` to authorize Google OAuth interactively.
 
 Kakapo uses the YouTube Data API v3 and YouTube Analytics API v2.
