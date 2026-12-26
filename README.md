@@ -26,6 +26,15 @@ This project is named in honour of the **kākāpō**, a nocturnal, flightless pa
 
 ![Kakapo terminal interface](docs/kakapo-cli.png)
 
+The input stays at the bottom of the chat. Scroll messages with the mouse wheel or
+`Page Up` and `Page Down`. Drag to select text in the chat and press `Ctrl+C` to
+copy it. `F2` toggles terminal-native mouse selection.
+
+On terminals with native graphics support, charts appear alongside the conversation
+above the next input. Use the terminal's regular scrollback and selection controls
+while viewing charts. Each identical PNG is shown once per response. Kakapo keeps
+the original file and shows its path in the chat.
+
 ### YouTube Analytics
 
 ![YouTube charts in the terminal](docs/youtube-analytics.png)

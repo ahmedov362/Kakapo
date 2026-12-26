@@ -3,6 +3,7 @@ import json
 import os
 import subprocess
 import sys
+from collections import deque
 from pathlib import Path
 
 if __name__ == "__main__" and len(sys.argv) > 1:
@@ -32,18 +33,23 @@ from security import (
     save_provider_config,
     validate_provider_url,
 )
-from terminal_text import plain_text
-from terminal_text import safe_print as print
+from terminal_text import plain_text, safe_print
 from tui import (
     CHAT_STYLE,
+    chat_screen,
     debug_enabled,
+    dock_chat_prompt,
+    render_answer,
     select_chat,
     set_output_mode,
     show_banner,
     show_chat_message,
     show_tool_call,
     show_tool_result,
+    show_waiting_history,
 )
+
+print = safe_print
 
 
 class SlashCompleter(Completer):
@@ -150,6 +156,13 @@ def system_message(system: str, brain) -> str:
 
 
 def main():
+    transcript = deque(maxlen=200)
+
+    def print(*values, **kwargs):
+        safe_print(*values, **kwargs)
+        if transcript:
+            transcript.append(plain_text((kwargs.get("sep") or " ").join(map(str, values))))
+
     try:
         for key, value in load_provider_config(CONFIG_FILE).items():
             os.environ.setdefault(key, value)
@@ -238,7 +251,7 @@ def main():
         return chat, msgs
 
     chat_file, messages = new_chat()
-    show_banner(brain.BACKEND, brain.MODEL)
+    transcript.append(show_banner(brain.BACKEND, brain.MODEL))
     interactive = sys.stdin.isatty() and sys.stdout.isatty()
     from prompt_toolkit.key_binding import KeyBindings
     keys = KeyBindings()
@@ -256,14 +269,20 @@ def main():
         complete_while_typing=True,
         reserve_space_for_menu=0,
         erase_when_done=True,
+        mouse_support=True,
         style=CHAT_STYLE,
         placeholder=[("class:placeholder", "Сообщение для Kakapo")],
         bottom_toolbar=lambda: (
             " " + " · ".join(commands) + " "
             if session.default_buffer.text == "/"
-            else f" Чат {chat_file.stem.removeprefix('chat_')} · {plain_text(brain.MODEL)} · последние 6 сообщений · /help "
+            else (
+                f" {'Ctrl+C: копировать выделенное' if session.mouse_support else 'F2: прокрутка'} · "
+                f"Чат {chat_file.stem.removeprefix('chat_')} · {plain_text(brain.MODEL)} · /help "
+            )
         ),
     ) if interactive else None
+    if session:
+        inline_layout = dock_chat_prompt(session, transcript)
 
 
     backend = brain.BACKEND
@@ -305,230 +324,294 @@ def main():
 
     from video_context import VideoContext, video_request
     video_contexts = {}
+
+    pending_images = deque(maxlen=4)
+
+    def display_image(path, png_bytes, width):
+        if any(queued_data == png_bytes for _, queued_data, _ in pending_images):
+            return "Изображение уже добавлено к текущему ответу."
+        transcript.append(f"Изображение: {plain_text(path)}")
+        pending_images.append((path, png_bytes, width))
+        return "Изображение будет показано в терминале."
+
+    def prompt_with_images():
+        from rich.console import Console
+
+        app = session.app
+        output = app.output
+        docked_layout = app.layout.container
+        mouse_support = session.mouse_support
+        # Native graphics and scrollback share the terminal's primary screen.
+        output.quit_alternate_screen()
+        output.cursor_goto(0, 0)
+        output.erase_down()
+        output.flush()
+        app.layout.container = inline_layout
+        app.full_screen = app.renderer.full_screen = False
+        session.mouse_support = False
+        try:
+            console = Console()
+            for entry in transcript:
+                console.print(entry)
+            for path, data, width in pending_images:
+                try:
+                    status = tools.draw_terminal_image(path, data, width)
+                except Exception:  # noqa: BLE001 — сбой графического протокола не должен закрывать чат
+                    status = f"Не удалось показать изображение. Файл: {path}"
+                if status != "Картинка успешно выведена":
+                    print(status)
+            pending_images.clear()
+            return session.prompt(" ❯ ")
+        finally:
+            output.enter_alternate_screen()
+            output.flush()
+            session.mouse_support = mouse_support
+            app.layout.container = docked_layout
+            app.full_screen = app.renderer.full_screen = True
+
     try:
-        while True:
-            try:
-                q = (session.prompt("❯ ", show_frame=True) if session else input()).strip()
-                if not q:
-                    continue
-                elif q == "/exit":
-                    break
-                elif q == "/setup":
-                    if configure_provider():
-                        import importlib
-                        importlib.reload(brain)
-                        backend = brain.BACKEND
-                        print(f"Используется {backend} · {brain.MODEL}")
-                    continue
-                elif q == "/doctor":
-                    from diagnostics import doctor
-                    print(doctor(brain))
-                    continue
-                elif q == "/verbose" or q.startswith("/verbose "):
-                    setting = q.partition(" ")[2].strip().casefold()
-                    if setting not in {"on", "off"}:
-                        print("Использование: /verbose on или /verbose off")
+        with chat_screen(session):
+            while True:
+                try:
+                    if pending_images:
+                        q = prompt_with_images().strip()
                     else:
-                        set_output_mode(verbose=setting == "on")
-                        print("Подробный вывод включён." if setting == "on" else "Чистый интерфейс включён.")
-                    continue
-                elif q == "/debug" or q.startswith("/debug "):
-                    setting = q.partition(" ")[2].strip().casefold()
-                    if setting not in {"", "on", "off"}:
-                        print("Использование: /debug [on|off]")
-                    else:
-                        enabled = not debug_enabled() if not setting else setting == "on"
-                        set_output_mode(debug=enabled)
-                        print("Режим отладки включён (секреты скрыты)." if enabled else "Режим отладки выключен.")
-                    continue
-                elif q == "/image-width" or q.startswith("/image-width "):
-                    args = q.split()
-                    if len(args) != 2 or not args[1].isascii() or not args[1].isdecimal():
-                        print("Использование: /image-width <40–120>")
-                    else:
-                        try:
-                            tools.set_image_width(int(args[1]))
-                        except ValueError as exc:
-                            print(exc)
-                        else:
-                            print(f"Ширина графиков установлена: {args[1]} символов.")
-                    continue
-                elif q in {"/", "/help"}:
-                    print("\nДоступные команды:")
-                    for cmd, desc in commands.items():
-                        print(f"  {cmd:<8} — {desc}")
-                    print()
-                    continue
-                elif q.split(maxsplit=1)[0] == "/report":
-                    args = q.split()[1:]
-                    compare = bool(args and args[-1] == "compare")
-                    if compare:
-                        args.pop()
-                    if args == ["all"] and not compare:
-                        args = ["--all-time"]
-                    elif len(args) > 1 or (args and not (args[0].isascii() and args[0].isdigit() and args[0].strip("0"))):
-                        print("Использование: /report [число дней] [compare] или /report all")
+                        q = (session.prompt(" ❯ ") if session else input()).strip()
+                    if not q:
                         continue
-                    if args and args[0] != "--all-time":
-                        from datetime import date
-                        maximum = (date.today().toordinal() - 1) // (2 if compare else 1)
-                        if len(args[0]) > 7 or int(args[0]) > maximum:
-                            print("Период выходит за допустимые календарные даты.")
+                    elif q == "/exit":
+                        break
+                    elif q == "/setup":
+                        if configure_provider():
+                            import importlib
+                            importlib.reload(brain)
+                            backend = brain.BACKEND
+                            print(f"Используется {backend} · {brain.MODEL}")
+                        continue
+                    elif q == "/doctor":
+                        from diagnostics import doctor
+                        print(doctor(brain))
+                        continue
+                    elif q == "/verbose" or q.startswith("/verbose "):
+                        setting = q.partition(" ")[2].strip().casefold()
+                        if setting not in {"on", "off"}:
+                            print("Использование: /verbose on или /verbose off")
+                        else:
+                            set_output_mode(verbose=setting == "on")
+                            print("Подробный вывод включён." if setting == "on" else "Чистый интерфейс включён.")
+                        continue
+                    elif q == "/debug" or q.startswith("/debug "):
+                        setting = q.partition(" ")[2].strip().casefold()
+                        if setting not in {"", "on", "off"}:
+                            print("Использование: /debug [on|off]")
+                        else:
+                            enabled = not debug_enabled() if not setting else setting == "on"
+                            set_output_mode(debug=enabled)
+                            print("Режим отладки включён (секреты скрыты)." if enabled else "Режим отладки выключен.")
+                        continue
+                    elif q == "/image-width" or q.startswith("/image-width "):
+                        args = q.split()
+                        if len(args) != 2 or not args[1].isascii() or not args[1].isdecimal():
+                            print("Использование: /image-width <40–120>")
+                        else:
+                            try:
+                                tools.set_image_width(int(args[1]))
+                            except ValueError as exc:
+                                print(exc)
+                            else:
+                                print(f"Ширина графиков установлена: {args[1]} символов.")
+                        continue
+                    elif q in {"/", "/help"}:
+                        print("\nДоступные команды:")
+                        for cmd, desc in commands.items():
+                            print(f"  {cmd:<8} — {desc}")
+                        print()
+                        continue
+                    elif q.split(maxsplit=1)[0] == "/report":
+                        args = q.split()[1:]
+                        compare = bool(args and args[-1] == "compare")
+                        if compare:
+                            args.pop()
+                        if args == ["all"] and not compare:
+                            args = ["--all-time"]
+                        elif len(args) > 1 or (args and not (args[0].isascii() and args[0].isdigit() and args[0].strip("0"))):
+                            print("Использование: /report [число дней] [compare] или /report all")
                             continue
-                    command = [sys.executable, str(tools.YT_SCRIPT), *(args or ["28"]), "--show-chart"]
-                    if compare:
-                        command.append("--compare")
-                    try:
-                        result = subprocess.run(command, cwd=tools.BASE_DIR, timeout=180, check=False)
-                        if result.returncode:
-                            print(f"Не удалось собрать отчёт (код {result.returncode}).")
-                    except subprocess.TimeoutExpired:
-                        print("YouTube Analytics не завершил отчёт за 180 секунд.")
-                    continue
-                elif q == "/new":
-                    chat_file, messages = new_chat()
-                    print(f"Создан новый чат #{chat_file.stem.removeprefix('chat_')}")
-                    continue
-                elif q.startswith("/del "):
-                    cid = q.split(maxsplit=1)[1].strip()
-                    if not (cid.isascii() and cid.isdecimal()):
-                        print("Укажи числовой номер чата.")
+                        if args and args[0] != "--all-time":
+                            from datetime import date
+                            maximum = (date.today().toordinal() - 1) // (2 if compare else 1)
+                            if len(args[0]) > 7 or int(args[0]) > maximum:
+                                print("Период выходит за допустимые календарные даты.")
+                                continue
+                        command = [sys.executable, str(tools.YT_SCRIPT), *(args or ["28"]), "--show-chart"]
+                        if compare:
+                            command.append("--compare")
+                        try:
+                            result = subprocess.run(command, cwd=tools.BASE_DIR, timeout=180, check=False)
+                            if result.returncode:
+                                print(f"Не удалось собрать отчёт (код {result.returncode}).")
+                        except subprocess.TimeoutExpired:
+                            print("YouTube Analytics не завершил отчёт за 180 секунд.")
                         continue
-                    target = CHATS_DIR / f"chat_{cid}.json"
-                    if target.exists():
-                        storage.remove_file(target, root=tools.BASE_DIR)
-                        video_contexts.pop(target.stem, None)
-                        storage.remove_file(tools.OUT_DIR / ".sessions" / "videos" / (target.stem + ".json"),
-                                            root=tools.BASE_DIR, missing_ok=True)
-                        print(f"Чат #{cid} удалён")
-                        if chat_file == target:
-                            chat_file, messages = new_chat()
-                            print(f"Открыт новый чат #{chat_file.stem.removeprefix('chat_')}")
-                    else:
-                        print(f"Чат #{cid} не найден")
-                    continue
-                elif q == "/chats":
-                    selected = select_chat(chat_file)
-                    if selected and selected != chat_file:
-                        chat_file, messages = load_chat(selected.stem.removeprefix("chat_"))
-                        print(f"Открыт чат #{selected.stem.removeprefix('chat_')}")
-                    continue
-                elif q.startswith("/chat "):
-                    cid = q.split(maxsplit=1)[1].strip()
-                    if not (cid.isascii() and cid.isdecimal()):
-                        print("Укажи числовой номер чата.")
+                    elif q == "/new":
+                        chat_file, messages = new_chat()
+                        print(f"Создан новый чат #{chat_file.stem.removeprefix('chat_')}")
                         continue
-                    chat_file, messages = load_chat(cid)
-                    print(f"Переключено на чат #{cid}")
-                    continue
-                if q.startswith("/"):
-                    print("Неизвестная команда или неверные аргументы. См. /help.")
-                    continue
-                context = video_contexts.setdefault(
-                    chat_file.stem, VideoContext(tools.OUT_DIR / ".sessions" / "videos" / (chat_file.stem + ".json"))
-                )
-                try:
-                    resume = context.choose(q)
-                except ValueError as exc:
-                    print(exc)
-                    continue
-                if resume is None:
-                    context.pending = None
-                    resume = video_request(q)
-                if session:
-                    show_chat_message(q)
-                turn = [{"role": "user", "content": q}]
-                selection = None
-                for round_num in range(9):
-                    try:
-                        if round_num == 0 and resume is not None:
-                            from types import SimpleNamespace
-                            call = SimpleNamespace(
-                                id="video_selection",
-                                function=SimpleNamespace(name="yt_analytics", arguments=resume),
-                            )
-                            assistant = {"role": "assistant", "content": "", "tool_calls": [{
-                                "id": call.id, "type": "function",
-                                "function": {"name": "yt_analytics", "arguments": json.dumps(resume)},
-                            }]}
-                            reply = SimpleNamespace(message=SimpleNamespace(tool_calls=[call]), assistant_message=assistant)
+                    elif q.startswith("/del "):
+                        cid = q.split(maxsplit=1)[1].strip()
+                        if not (cid.isascii() and cid.isdecimal()):
+                            print("Укажи числовой номер чата.")
+                            continue
+                        target = CHATS_DIR / f"chat_{cid}.json"
+                        if target.exists():
+                            storage.remove_file(target, root=tools.BASE_DIR)
+                            video_contexts.pop(target.stem, None)
+                            storage.remove_file(tools.OUT_DIR / ".sessions" / "videos" / (target.stem + ".json"),
+                                                root=tools.BASE_DIR, missing_ok=True)
+                            print(f"Чат #{cid} удалён")
+                            if chat_file == target:
+                                chat_file, messages = new_chat()
+                                print(f"Открыт новый чат #{chat_file.stem.removeprefix('chat_')}")
                         else:
-                            history = [dict(messages[0], content=system_message(SYSTEM, brain)), *messages[1:]]
-                            if context.context_message():
-                                history.append(context.context_message())
-                            reply = brain.ask([*history, *turn], allow_tools=round_num < 8)
-                    except KeyboardInterrupt:
-                        print("Ответ отменён.")
-                        break
-                    if not reply.message.tool_calls:
+                            print(f"Чат #{cid} не найден")
+                        continue
+                    elif q == "/chats":
+                        selected = select_chat(chat_file)
+                        if selected and selected != chat_file:
+                            chat_file, messages = load_chat(selected.stem.removeprefix("chat_"))
+                            print(f"Открыт чат #{selected.stem.removeprefix('chat_')}")
+                        continue
+                    elif q.startswith("/chat "):
+                        cid = q.split(maxsplit=1)[1].strip()
+                        if not (cid.isascii() and cid.isdecimal()):
+                            print("Укажи числовой номер чата.")
+                            continue
+                        chat_file, messages = load_chat(cid)
+                        print(f"Переключено на чат #{cid}")
+                        continue
+                    if q.startswith("/"):
+                        print("Неизвестная команда или неверные аргументы. См. /help.")
+                        continue
+                    context = video_contexts.setdefault(
+                        chat_file.stem, VideoContext(tools.OUT_DIR / ".sessions" / "videos" / (chat_file.stem + ".json"))
+                    )
+                    try:
+                        resume = context.choose(q)
+                    except ValueError as exc:
+                        print(exc)
+                        continue
+                    if resume is None:
+                        context.pending = None
+                        resume = video_request(q)
+                    if session:
+                        transcript.append(show_chat_message(q, display=False))
+                        show_waiting_history(session, transcript)
+                    turn = [{"role": "user", "content": q}]
+                    selection = None
+                    for round_num in range(9):
+                        try:
+                            if round_num == 0 and resume is not None:
+                                from types import SimpleNamespace
+                                call = SimpleNamespace(
+                                    id="video_selection",
+                                    function=SimpleNamespace(name="yt_analytics", arguments=resume),
+                                )
+                                assistant = {"role": "assistant", "content": "", "tool_calls": [{
+                                    "id": call.id, "type": "function",
+                                    "function": {"name": "yt_analytics", "arguments": json.dumps(resume)},
+                                }]}
+                                reply = SimpleNamespace(message=SimpleNamespace(tool_calls=[call]), assistant_message=assistant)
+                            else:
+                                history = [dict(messages[0], content=system_message(SYSTEM, brain)), *messages[1:]]
+                                if context.context_message():
+                                    history.append(context.context_message())
+                                reply = brain.ask([*history, *turn], allow_tools=round_num < 8)
+                        except KeyboardInterrupt:
+                            print("Ответ отменён.")
+                            break
+                        if session and reply.assistant_message.get("content"):
+                            transcript.append(render_answer(reply.assistant_message["content"]))
+                        if not reply.message.tool_calls:
+                            turn.append(reply.assistant_message)
+                            break
+                        if round_num == 8:
+                            print("Достигнут лимит в 8 раундов вызова инструментов.")
+                            break
                         turn.append(reply.assistant_message)
-                        break
-                    if round_num == 8:
-                        print("Достигнут лимит в 8 раундов вызова инструментов.")
-                        break
-                    turn.append(reply.assistant_message)
 
-                    for call in reply.message.tool_calls:
-                        name = call.function.name
-                        args = call.function.arguments
-                        tool_fn = TOOLS.get(name)
+                        for call in reply.message.tool_calls:
+                            name = call.function.name
+                            args = call.function.arguments
+                            tool_fn = TOOLS.get(name)
 
-                        if isinstance(args, str):
-                            try:
-                                args = json.loads(args)
-                            except json.JSONDecodeError as exc:
-                                raise ValueError("Некорректные аргументы инструмента") from exc
+                            if isinstance(args, str):
+                                try:
+                                    args = json.loads(args)
+                                except json.JSONDecodeError as exc:
+                                    raise ValueError("Некорректные аргументы инструмента") from exc
 
-                        show_tool_call(name, args, round_num + 1)
-                        if tool_fn is None:
-                            result = f"{name} неизвестен"
-                        else:
-                            try:
-                                result = tool_fn(**args)
-                            except Exception as exc:  # noqa: BLE001 — граница вызова инструмента
-                                result = f"Ошибка инструмента: {exc}"
-                        if name == "yt_analytics" and isinstance(result, str):
-                            options = context.receive(args, result)
-                            if options is not None:
-                                selection = options
-                                print(selection)
-                                turn.append({"role": "assistant", "content": selection})
-                                break
-                        show_tool_result(str(result))
+                            show_tool_call(name, args, round_num + 1)
+                            if tool_fn is None:
+                                result = f"{name} неизвестен"
+                            else:
+                                try:
+                                    image_token = tools.image_display.set(display_image if session else None)
+                                    try:
+                                        result = tool_fn(**args)
+                                    finally:
+                                        tools.image_display.reset(image_token)
+                                except Exception as exc:  # noqa: BLE001 — граница вызова инструмента
+                                    result = f"Ошибка инструмента: {exc}"
+                            if name == "yt_analytics" and isinstance(result, str):
+                                options = context.receive(args, result)
+                                if options is not None:
+                                    selection = options
+                                    print(selection)
+                                    turn.append({"role": "assistant", "content": selection})
+                                    break
+                            show_tool_result(str(result))
 
-                        tm = {"role": "tool", "content": str(result)}
-                        if backend == "ollama":
-                            tm["tool_name"] = name
-                        if getattr(call, "id", None):
-                            tm["tool_call_id"] = call.id
-                        turn.append(tm)
-                    if selection is not None:
-                        break
+                            tm = {"role": "tool", "content": str(result)}
+                            if backend == "ollama":
+                                tm["tool_name"] = name
+                            if getattr(call, "id", None):
+                                tm["tool_call_id"] = call.id
+                            turn.append(tm)
+                        if selection is not None:
+                            break
 
-                completed = [turn[0]]
-                if turn[-1]["role"] == "assistant":
-                    completed.append(turn[-1])
-                clean = [
-                    {"role": message["role"], "content": message["content"]}
-                    for message in [*messages[1:], *completed]
-                    if message["role"] in {"user", "assistant"} and message.get("content")
-                ][-6:]
-                try:
-                    sessions_update.atomic_write_json(chat_file, clean)
-                except Exception as exc:  # noqa: BLE001 — повреждённая/недоступная история не должна закрывать чат
-                    print(f"Не удалось сохранить историю ({type(exc).__name__}); чат остаётся доступен в памяти.")
-                messages = [messages[0], *clean]
-                try:
-                    sessions_update.touch(q)
-                except (OSError, ValueError) as exc:
-                    print(f"Не удалось обновить данные сессии: {exc}")
-            except (APIError, OSError, RuntimeError, ValueError) as e:
-                print(f"Ошибка ({backend}, {brain.MODEL}): {e}")
-            except (EOFError, KeyboardInterrupt):
-                print("\nВыход.")
-                break
-            except Exception as e:  # noqa: BLE001 — граница одного запроса пользователя
-                print(f"Неожиданная ошибка ({type(e).__name__}); Kakapo продолжает работать.")
+                    completed = [turn[0]]
+                    if turn[-1]["role"] == "assistant":
+                        completed.append(turn[-1])
+                    clean = [
+                        {"role": message["role"], "content": message["content"]}
+                        for message in [*messages[1:], *completed]
+                        if message["role"] in {"user", "assistant"} and message.get("content")
+                    ][-6:]
+                    try:
+                        sessions_update.atomic_write_json(chat_file, clean)
+                    except Exception as exc:  # noqa: BLE001 — повреждённая/недоступная история не должна закрывать чат
+                        print(f"Не удалось сохранить историю ({type(exc).__name__}); чат остаётся доступен в памяти.")
+                    messages = [messages[0], *clean]
+                    try:
+                        sessions_update.touch(q)
+                    except (OSError, ValueError) as exc:
+                        print(f"Не удалось обновить данные сессии: {exc}")
+                except (APIError, OSError, RuntimeError, ValueError) as e:
+                    if (
+                        backend == "openrouter"
+                        and getattr(e, "status_code", None) == 429
+                        and "free-models-per-day" in str(e)
+                    ):
+                        print("Дневной лимит бесплатных моделей OpenRouter исчерпан. "
+                              "Попробуй после сброса лимита или выбери другого провайдера через /setup.")
+                    else:
+                        print(f"Ошибка ({backend}, {brain.MODEL}): {e}")
+                except (EOFError, KeyboardInterrupt):
+                    print("\nВыход.")
+                    break
+                except Exception as e:  # noqa: BLE001 — граница одного запроса пользователя
+                    print(f"Неожиданная ошибка ({type(e).__name__}); Kakapo продолжает работать.")
     finally:
         sessions_update.end()
 
