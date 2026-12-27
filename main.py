@@ -25,7 +25,7 @@ from prompt_toolkit.history import DummyHistory, FileHistory
 import sessions_update
 import storage
 import tools
-from analytics_protocol import MAX_RESULT_BYTES, decode_result
+from analytics_protocol import AUDIENCE_SECTIONS, MAX_RESULT_BYTES, decode_result
 from bounded_process import OutputLimitExceeded, run_bounded
 from security import (
     CONFIG_KEYS,
@@ -231,7 +231,7 @@ def main():
         '/verbose': 'Подробный вывод: /verbose on или /verbose off',
         '/debug': 'Переключить диагностическую информацию без секретов',
         '/image-width': 'Ширина графиков в символах: /image-width 90 (40–120)',
-        '/report': 'Отчёт YouTube: /report [дни] [compare] или /report all',
+        '/report': 'Отчёт YouTube: /report [дни|all] [compare] или /report <раздел> [дни|all]',
         '/new': 'Новый чат',
         '/del': 'Удалить чат (номер)',
         '/chats': 'Список чатов',
@@ -515,13 +515,15 @@ def main():
                         continue
                     elif q.split(maxsplit=1)[0] == "/report":
                         args = q.split()[1:]
-                        compare = bool(args and args[-1] == "compare")
+                        section = args.pop(0) if args and args[0] in {"formats", *AUDIENCE_SECTIONS} else None
+                        compare = section is None and bool(args and args[-1] == "compare")
                         if compare:
                             args.pop()
                         if args == ["all"] and not compare:
                             args = ["--all-time"]
                         elif len(args) > 1 or (args and not (args[0].isascii() and args[0].isdigit() and args[0].strip("0"))):
-                            print("Использование: /report [число дней] [compare] или /report all")
+                            print("Использование: /report [дни|all] [compare] или /report <раздел> [дни|all]")
+                            print("Разделы: formats, " + ", ".join(AUDIENCE_SECTIONS))
                             continue
                         if args and args[0] != "--all-time":
                             from datetime import date
@@ -530,6 +532,8 @@ def main():
                                 print("Период выходит за допустимые календарные даты.")
                                 continue
                         command = [sys.executable, str(tools.YT_SCRIPT), *(args or ["28"]), "--json"]
+                        if section:
+                            command.extend(["--section", section])
                         if compare:
                             command.append("--compare")
                         try:

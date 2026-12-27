@@ -128,6 +128,7 @@ For another OpenAI-compatible service, configure `KAKAPO_BACKEND=openai`, `KAKAP
 | `/image-width <40–120>` | Set chart width in terminal columns, for example `/image-width 90` |
 | `/report [days] [compare]` | Run YouTube Analytics directly. Add `compare` for the previous period. |
 | `/report all` | Report for the full channel history through yesterday |
+| `/report formats [days\|all]` | Break down views and engaged views by format, and show channel-wide engagement and subscriber changes |
 | `/new` | Create a chat |
 | `/chats` | Open the saved-chat picker |
 | `/chat <n>` | Switch to chat number `n` |
@@ -152,7 +153,7 @@ Kakapo uses the YouTube Data API v3 and YouTube Analytics API v2.
 
 Do not publish or commit `client_secret.json` or `token.json`.
 
-Use `/report all` for the full channel history. Try `/report 28` or `/report 28 compare` in chat with any backend. Reports cover completed calendar days through yesterday. A comparison uses the preceding period of the same length and saves `out/traffic_comparison.csv` and `out/traffic_comparison.png` when both periods have data.
+Use `/report all` for the full channel history. Try `/report 28` or `/report 28 compare` in chat with any backend. Reports cover completed calendar days through yesterday. A comparison uses the preceding period of the same length. It compares channel totals, content formats, and traffic sources. Missing rows remain blank in CSV, and a zero baseline has no percentage change. It saves `out/channel_comparison.csv`, `out/format_comparison.csv`, and, when traffic data is available, `out/traffic_comparison.csv` and `out/traffic_comparison.png` when both periods have data.
 
 Run a report from the project directory:
 
@@ -180,6 +181,10 @@ uv run --locked python yt_analytics.py --section daily --from-date 2026-11-01 --
 ```
 
 Video comparisons require both videos to have completed the requested number of days. Use day counts for comparisons and either dates or `--all-time` for other reports.
+
+Ask for audience retention using a video link to get `out/retention.csv` and `out/retention.png`. Ask for search terms, related videos, external sites, or hashtags to get a traffic breakdown in `out/traffic_detail.csv`.
+
+Use `/report <section> [days|all]` with `subscribed`, `countries`, `devices`, `demographics`, `sharing`, or `playlists`. Demographic percentages cover the audience for which YouTube returned demographics. Ask for concurrent viewers using a livestream link to get `out/livestream.csv` and `out/livestream.png`.
 
 ## Safety and local data
 

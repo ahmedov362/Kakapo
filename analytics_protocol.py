@@ -6,7 +6,9 @@ import re
 from terminal_text import one_line, plain_text
 
 CHART_NAMES = frozenset({"top_videos.png", "video_comparison.png", "daily_analytics.png",
-                         "traffic_comparison.png", "traffic_sources.png"})
+                         "traffic_comparison.png", "traffic_sources.png", "retention.png", "livestream.png"})
+AUDIENCE_SECTIONS = ("subscribed", "countries", "devices", "demographics", "sharing", "playlists")
+TRAFFIC_DETAIL_SOURCES = ("YT_SEARCH", "RELATED_VIDEO", "EXT_URL", "HASHTAGS")
 VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
 MAX_RESULT_BYTES = 1024 * 1024
 MAX_RESULT_TEXT_CHARS = 100_000

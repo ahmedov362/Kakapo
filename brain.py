@@ -22,6 +22,7 @@ from openai import (
 from rich.console import Console
 from rich.live import Live
 
+from analytics_protocol import AUDIENCE_SECTIONS, TRAFFIC_DETAIL_SOURCES
 from security import ollama_endpoint, provider_api_key
 from tui import render_answer, show_debug, show_notice, show_stats
 
@@ -105,16 +106,21 @@ TOOL_SCHEMAS = [
             "all_time": {"type": "boolean", "description": "Отчёт за всю историю канала с даты его создания. Не сочетать с датами."},
             "report": {
                 "type": "string",
-                "enum": ["overview", "channel", "top", "traffic", "daily", "compare", "video-compare"],
+                "enum": ["overview", "channel", "top", "traffic", "daily", "compare", "video-compare", "formats", "retention", "traffic-detail", "livestream", *AUDIENCE_SECTIONS],
                 "description": (
                     "overview — полный отчёт, channel — текущие счётчики канала, "
-                    "top — топ видео за период, traffic — источники трафика, "
-                    "daily — динамика по дням, compare — источники с прошлым периодом, video-compare — два видео за одинаковые первые дни"
+                    "top — топ видео за период, traffic — источники трафика, formats — Shorts, обычные видео и стримы, "
+                    "subscribed — подписанные и неподписанные, countries — страны, devices — устройства, "
+                    "demographics — возраст и пол, sharing — сервисы репостов, playlists — топ плейлистов, "
+                    "livestream — одновременные зрители одного стрима по минутам, "
+                    "retention — удержание одного ролика, traffic-detail — детализация выбранного источника, "
+                    "daily — динамика по дням, compare — канал, форматы и трафик против предыдущего периода, video-compare — два видео за одинаковые первые дни"
                 ),
             },
             "start_date": {"type": "string", "description": "Дата начала YYYY-MM-DD, включительно, вместе с end_date"},
             "end_date": {"type": "string", "description": "Дата конца YYYY-MM-DD, включительно, не позднее вчера"},
             "video_id": {"type": "string", "description": "Ссылка YouTube, ID или название ролика"},
+            "traffic_source": {"type": "string", "enum": list(TRAFFIC_DETAIL_SOURCES)},
             "second_video": {"type": "string", "description": "Второе видео для video-compare"},
             "show_chart": {"type": "boolean", "description": "Показывать графики аналитики в терминале. Обычно true."},
         },

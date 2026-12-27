@@ -17,8 +17,10 @@ from PIL import Image
 
 import storage
 from analytics_protocol import (
+    AUDIENCE_SECTIONS,
     MAX_EXPLICIT_RANGE_DAYS,
     MAX_RESULT_BYTES,
+    TRAFFIC_DETAIL_SOURCES,
     AnalyticsResult,
     decode_result,
 )
@@ -340,13 +342,20 @@ def yt_analytics(
     second_video: str | None = None,
     show_chart: bool = True,
     all_time: bool = False,
+    traffic_source: str | None = None,
 ) -> str:
     """Возвращает отчёт YouTube Analytics для анализа моделью."""
-    sections = {"overview", "channel", "top", "traffic", "daily", "compare", "video-compare"}
+    sections = {"overview", "channel", "top", "traffic", "daily", "compare", "video-compare", "formats", "retention", "traffic-detail", "livestream", *AUDIENCE_SECTIONS}
     if report == "overview" and video_id:
         report = "video-compare" if second_video else "daily"
     if report not in sections:
-        return "Выбери отчёт: overview, channel, top, traffic, daily, compare или video-compare."
+        return "Выбери отчёт: " + ", ".join(sorted(sections))
+    if report in {"retention", "livestream"} and not video_id:
+        return "Укажи ссылку, ID или название одного видео или стрима."
+    if report == "traffic-detail" and traffic_source not in TRAFFIC_DETAIL_SOURCES:
+        return "Укажи источник трафика: " + ", ".join(TRAFFIC_DETAIL_SOURCES)
+    if traffic_source is not None and report != "traffic-detail":
+        return "Источник трафика можно указать только для traffic-detail."
     if type(days) is not int or days < 1:
         return "Укажи целое число дней не меньше 1."
     if bool(start_date) != bool(end_date):
@@ -365,6 +374,8 @@ def yt_analytics(
             return f"Явный диапазон ограничен {MAX_EXPLICIT_RANGE_DAYS} днями; для всей истории используй all_time."
     cmd = [sys.executable, str(YT_SCRIPT), str(days), "--json", "--no-browser", "--section",
            "traffic" if report == "compare" else report]
+    if traffic_source is not None:
+        cmd.append("--traffic-source=" + traffic_source)
     if report == "compare":
         cmd.append("--compare")
     if start_date and end_date:
