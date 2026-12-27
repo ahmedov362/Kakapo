@@ -47,7 +47,6 @@ jobs:
           "$(go env GOPATH)/bin/gitleaks" git --redact --no-banner .
   macos:
     runs-on: macos-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:

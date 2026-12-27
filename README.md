@@ -1,14 +1,14 @@
 [English](README.md) · [Русский](README.ru.md)
 
-# Kakapo — AI Agent for the Linux Terminal
+# Kakapo — Terminal AI Agent
 
 ![Kakapo banner](docs/kakapo-banner.jpg)
 
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
 [![Python 3.14+](https://img.shields.io/badge/Python-3.14%2B-blue.svg)](https://www.python.org/)
-[![Linux](https://img.shields.io/badge/OS-Linux-lightgrey.svg)](https://www.kernel.org/)
+![OS: Linux | macOS (experimental)](https://img.shields.io/badge/OS-Linux%20%7C%20macOS%20%28experimental%29-lightgrey.svg)
 
-Kakapo is an open-source AI agent for the Linux terminal. Chat with local models through Ollama or LM Studio, or connect Groq, OpenRouter, or another OpenAI-compatible endpoint. Use Kakapo to read project files, run approved commands, and generate YouTube Analytics reports from the command line.
+Kakapo is an open-source terminal AI agent for Linux and macOS (experimental). Chat with local models through Ollama or LM Studio, or connect Groq, OpenRouter, or another OpenAI-compatible endpoint. Use Kakapo to read project files, run approved commands, and generate YouTube Analytics reports from the command line.
 
 ## In honour of the kākāpō
 
@@ -65,7 +65,7 @@ When video search returns several matches, reply with a number to resume the ori
 
 ## Requirements
 
-- Linux and an internet connection for setup and model/API access.
+- Linux or macOS (experimental), with an internet connection for setup and model/API access.
 - Python 3.14 or newer for Kakapo; the installer uses `/usr/bin/python3` (3.9+) and `uv` to sync the locked project environment.
 - ImageMagick for image handling; install it separately with your package manager.
 - Ollama users must start their server and download the desired model separately.

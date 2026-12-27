@@ -1,12 +1,12 @@
 [English](README.md) · [Русский](README.ru.md)
 
-# Kakapo — ИИ-агент для консоли Linux
+# Kakapo — ИИ-агент для терминала
 
 ![Баннер Kakapo](docs/kakapo-banner.jpg)
 
 [![Лицензия: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
 [![Python 3.14+](https://img.shields.io/badge/Python-3.14%2B-blue.svg)](https://www.python.org/)
-[![ОС: Linux](https://img.shields.io/badge/OS-Linux-lightgrey.svg)](https://www.kernel.org/)
+![ОС: Linux | macOS (experimental)](https://img.shields.io/badge/OS-Linux%20%7C%20macOS%20%28experimental%29-lightgrey.svg)
 
 Консольный ИИ-агент на Python: работа с файлами проекта, запуск разрешённых инструментов и команд, аналитика YouTube, вывод графиков и изображений в поддерживаемом терминале. Поддерживаются Ollama, LM Studio, Groq, OpenRouter и другие OpenAI-совместимые серверы.
 
@@ -65,7 +65,7 @@
 
 ## Требования
 
-- Linux и интернет для установки, загрузки модели и доступа к API.
+- Linux или macOS (экспериментально). Для установки, загрузки модели и доступа к API нужен интернет.
 - Python 3.14 или новее для Kakapo; установщик использует `/usr/bin/python3` (3.9+) и `uv` для установки зависимостей из lock-файла.
 - ImageMagick для работы с изображениями; установи отдельно через пакетный менеджер.
 - Для Ollama отдельно запускаются сервер и загрузка выбранной модели.
