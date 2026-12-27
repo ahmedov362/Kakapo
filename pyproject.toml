@@ -1,7 +1,7 @@
 [project]
 name = "kakapo"
-version = "2.5.9"
-description = "Linux terminal AI agent with YouTube Analytics"
+version = "2.6.0"
+description = "Terminal AI agent for Linux, macOS (experimental), and Windows via WSL2 with YouTube Analytics"
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [

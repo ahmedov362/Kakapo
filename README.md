@@ -66,6 +66,7 @@ When video search returns several matches, reply with a number to resume the ori
 ## Requirements
 
 - Linux or macOS (experimental), with an internet connection for setup and model/API access.
+- **Windows: WSL2 only. Install and run Kakapo inside Ubuntu in WSL2.**
 - Python 3.14 or newer for Kakapo; the installer uses `/usr/bin/python3` (3.9+) and `uv` to sync the locked project environment.
 - ImageMagick for image handling; install it separately with your package manager.
 - Ollama users must start their server and download the desired model separately.
