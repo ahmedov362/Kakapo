@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kakapo — ИИ-агент для Linux и аналитика YouTube</title>
+  <meta name="description" content="Kakapo — ИИ-агент с открытым исходным кодом для терминала Linux. Чат с моделями, работа с файлами и отчёты YouTube Analytics.">
+  <link rel="canonical" href="https://kakapo-agent.github.io/Kakapo/ru.html">
+  <link rel="alternate" hreflang="en" href="https://kakapo-agent.github.io/Kakapo/">
+  <link rel="alternate" hreflang="ru" href="https://kakapo-agent.github.io/Kakapo/ru.html">
+  <meta property="og:title" content="Kakapo — ИИ-агент для терминала Linux">
+  <meta property="og:description" content="Общайся с локальными и облачными моделями, работай с файлами и собирай отчёты YouTube Analytics.">
+  <meta property="og:url" content="https://kakapo-agent.github.io/Kakapo/ru.html">
+  <meta property="og:image" content="https://kakapo-agent.github.io/Kakapo/kakapo-banner.jpg">
+  <meta property="og:type" content="website">
+  <link rel="icon" href="kakapo_logo.jpg">
+  <link rel="stylesheet" href="style.css?v=4">
+  <script src="copy.js?v=3" defer></script>
+</head>
+<body>
+  <header class="wrap top">
+    <a class="brand" href="ru.html"><img src="kakapo_logo.jpg" width="36" height="36" alt="">Kakapo</a>
+    <nav aria-label="Основная навигация">
+      <a href="#install">Установка</a>
+      <a href="https://github.com/kakapo-agent/Kakapo">GitHub</a>
+      <a class="language-link" href="./" hreflang="en" lang="en">English</a>
+    </nav>
+  </header>
+  <main class="wrap">
+    <section class="hero" aria-labelledby="title">
+      <div>
+        <h1 id="title">Kakapo<span>ИИ-агент для терминала Linux</span></h1>
+        <p>Общайся с локальными и облачными моделями, работай с файлами проекта и собирай отчёты YouTube Analytics из терминала.</p>
+        <div class="actions">
+          <a class="button" href="#install">Установить Kakapo</a>
+          <a class="secondary" href="https://github.com/kakapo-agent/Kakapo/releases/latest">Последний релиз · v2.5.8</a>
+        </div>
+      </div>
+      <img class="screen hero-screen" src="kakapo-cli.png" width="1920" height="1200" alt="Чат Kakapo в терминале Linux">
+    </section>
+    <section class="install" id="install" aria-labelledby="install-title">
+      <div class="section-heading">
+        <h2 id="install-title">Установка в Linux</h2>
+        <a class="language-link" href="./#install" hreflang="en" lang="en">Install in English</a>
+      </div>
+      <p>Сначала установи <code>uv</code>. Если будешь пользоваться Ollama, установи и запусти её отдельно. Запусти скрипт от обычного пользователя. Он установит закреплённые версии зависимостей Python и создаст команду <code>kakapo</code>.</p>
+      <div class="command">
+        <button type="button" class="copy" data-copy="install-command" aria-label="Скопировать команды установки">Копировать</button>
+        <pre><code id="install-command">git clone https://github.com/kakapo-agent/Kakapo.git
+cd Kakapo
+bash install.sh</code></pre>
+      </div>
+      <p>После установки запусти <code>~/.local/bin/kakapo</code> и настрой провайдера, если откроется меню. Если <code>~/.local/bin</code> есть в <code>PATH</code>, достаточно команды <code>kakapo</code>.</p>
+      <a href="https://github.com/kakapo-agent/Kakapo/blob/main/README.ru.md#установка-и-запуск">Системные требования и варианты запуска</a>
+    </section>
+    <section class="features" aria-label="Возможности">
+      <article><h2>Выбери модель</h2><p>Подключай Ollama, LM Studio, Groq, OpenRouter или другой OpenAI-совместимый сервер.</p></article>
+      <article><h2>Работай в терминале</h2><p>Сохраняй чаты, читай файлы проекта, сохраняй результаты в <code>out/</code> и подтверждай запуск команд, когда это требуется.</p></article>
+      <article><h2>Анализируй канал</h2><p>Смотри топ роликов, форматы, источники трафика и удержание. Сохраняй таблицы CSV и графики PNG.</p></article>
+    </section>
+    <section class="report" aria-labelledby="report-title">
+      <div>
+        <h2 id="report-title">YouTube Analytics из терминала</h2>
+        <p>После настройки Google OAuth запусти отчёт за 28 дней. Укажи своё число дней, введи <code>/report all</code> для всей истории канала или попроси Kakapo проанализировать ролик по ссылке.</p>
+        <div class="command">
+          <button type="button" class="copy" data-copy="report-command" aria-label="Скопировать команду отчёта YouTube Analytics">Копировать</button>
+          <pre><code id="report-command">uv run --locked python yt_analytics.py 28</code></pre>
+        </div>
+        <a href="youtube-setup.html">Пошаговое подключение YouTube</a>
+      </div>
+      <img class="screen" src="youtube-analytics.png" width="1920" height="1200" loading="lazy" alt="Отчёт YouTube Analytics в терминале Kakapo">
+    </section>
+    <div class="visually-hidden" id="copy-status" role="status"></div>
+  </main>
+  <footer class="wrap bottom">
+    <a href="https://github.com/kakapo-agent/Kakapo">Kakapo на GitHub</a>
+    <a href="privacy-ru.html">Политика конфиденциальности</a>
+    <a href="https://github.com/kakapo-agent/Kakapo/blob/main/LICENSE">Лицензия AGPL-3.0</a>
+  </footer>
+</body>
+</html>

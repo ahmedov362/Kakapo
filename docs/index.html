@@ -7,14 +7,16 @@
   <title>Kakapo — Linux Terminal AI Agent and YouTube Analytics CLI</title>
   <meta name="description" content="Kakapo is an open-source Linux terminal AI agent for Ollama, LM Studio, Groq and OpenRouter. Chat with models, work with files and generate YouTube Analytics reports.">
   <link rel="canonical" href="https://kakapo-agent.github.io/Kakapo/">
+  <link rel="alternate" hreflang="en" href="https://kakapo-agent.github.io/Kakapo/">
+  <link rel="alternate" hreflang="ru" href="https://kakapo-agent.github.io/Kakapo/ru.html">
   <meta property="og:title" content="Kakapo — AI agent for the Linux terminal">
   <meta property="og:description" content="Chat with local and cloud models, work with files and generate YouTube Analytics reports from the terminal.">
   <meta property="og:url" content="https://kakapo-agent.github.io/Kakapo/">
   <meta property="og:image" content="https://kakapo-agent.github.io/Kakapo/kakapo-banner.jpg">
   <meta property="og:type" content="website">
   <link rel="icon" href="kakapo_logo.jpg">
-  <link rel="stylesheet" href="style.css?v=3">
-  <script src="copy.js?v=2" defer></script>
+  <link rel="stylesheet" href="style.css?v=4">
+  <script src="copy.js?v=3" defer></script>
 </head>
 <body>
   <header class="wrap top">
@@ -22,6 +24,7 @@
     <nav aria-label="Main navigation">
       <a href="#install">Install</a>
       <a href="https://github.com/kakapo-agent/Kakapo">GitHub</a>
+      <a class="language-link" href="ru.html" hreflang="ru" lang="ru">Русский</a>
     </nav>
   </header>
   <main class="wrap">
@@ -37,18 +40,19 @@
       <img class="screen hero-screen" src="kakapo-cli.png" width="1920" height="1200" alt="Kakapo chat running in a Linux terminal">
     </section>
     <section class="install" id="install" aria-labelledby="install-title">
-      <h2 id="install-title">Install on Linux</h2>
-      <p>Install uv first, and Ollama separately if you plan to use it. The setup script prepares the locked Python environment and creates the <code>kakapo</code> command. See the README for provider setup and system requirements.</p>
+      <div class="section-heading">
+        <h2 id="install-title">Install on Linux</h2>
+        <a class="language-link" href="ru.html#install" hreflang="ru" lang="ru">Установка на русском</a>
+      </div>
+      <p>Install <code>uv</code> first. Install and start Ollama separately if you plan to use it. Run the installer as your normal user. It installs the pinned Python dependencies and creates the <code>kakapo</code> command.</p>
       <div class="command">
         <button type="button" class="copy" data-copy="install-command" aria-label="Copy installation commands">Copy</button>
         <pre><code id="install-command">git clone https://github.com/kakapo-agent/Kakapo.git
 cd Kakapo
 bash install.sh</code></pre>
       </div>
-      <div class="actions">
-        <a href="https://github.com/kakapo-agent/Kakapo#install-and-run">English docs</a>
-        <a href="https://github.com/kakapo-agent/Kakapo/blob/main/README.ru.md" lang="ru">Документация на русском</a>
-      </div>
+      <p>After setup, run <code>~/.local/bin/kakapo</code> and follow the provider setup prompts if they appear. If <code>~/.local/bin</code> is on your <code>PATH</code>, you can run <code>kakapo</code>.</p>
+      <a href="https://github.com/kakapo-agent/Kakapo#install-and-run">System requirements and setup options</a>
     </section>
     <section class="features" aria-label="Features">
       <article><h2>Choose your model</h2><p>Connect Ollama, LM Studio, Groq, OpenRouter, or another OpenAI-compatible endpoint.</p></article>
@@ -63,10 +67,7 @@ bash install.sh</code></pre>
           <button type="button" class="copy" data-copy="report-command" aria-label="Copy YouTube Analytics command">Copy</button>
           <pre><code id="report-command">uv run --locked python yt_analytics.py 28</code></pre>
         </div>
-        <div class="actions">
-          <a href="youtube-setup.html" lang="ru">Пошаговое подключение YouTube</a>
-          <a href="https://github.com/kakapo-agent/Kakapo#youtube-analytics-setup">Quick setup in English</a>
-        </div>
+        <a href="youtube-setup-en.html">YouTube setup guide</a>
       </div>
       <img class="screen" src="youtube-analytics.png" width="1920" height="1200" loading="lazy" alt="Kakapo YouTube Analytics report in the terminal">
     </section>

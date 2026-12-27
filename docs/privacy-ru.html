@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Политика конфиденциальности — Kakapo</title>
+  <meta name="description" content="Какие данные Kakapo хранит и передаёт при работе с моделями и YouTube Analytics.">
+  <link rel="canonical" href="https://kakapo-agent.github.io/Kakapo/privacy-ru.html">
+  <link rel="icon" href="kakapo_logo.jpg">
+  <link rel="stylesheet" href="style.css?v=4">
+</head>
+<body>
+  <header class="wrap top">
+    <a class="brand" href="ru.html"><img src="kakapo_logo.jpg" width="36" height="36" alt="">Kakapo</a>
+    <nav aria-label="Основная навигация"><a href="ru.html">Главная</a><a class="language-link" href="privacy.html" hreflang="en" lang="en">English</a></nav>
+  </header>
+  <main class="wrap privacy">
+    <h1>Политика конфиденциальности</h1>
+    <p>Kakapo — приложение с открытым исходным кодом, которое работает на твоём компьютере. Оно не отправляет телеметрию разработчикам. Сетевые запросы зависят от выбранных функций и провайдеров.</p>
+    <section>
+      <h2>Чаты и провайдеры моделей</h2>
+      <p>Kakapo отправляет запрос, нужную часть истории и результаты инструментов на настроенный сервер модели. В результаты могут входить фрагменты файлов, вывод команд и отчёты YouTube. Удалённый провайдер получает эти данные и обрабатывает их по своей политике. Для локальной обработки выбери модель, которая работает на твоём компьютере.</p>
+      <p>Необязательный файл <code>profile.txt</code> по умолчанию используется с локальными провайдерами. Чтобы отправлять его на удалённый сервер, нужно явно задать <code>KAKAPO_SHARE_PROFILE=1</code>.</p>
+    </section>
+    <section>
+      <h2>Данные Google и YouTube</h2>
+      <p>Kakapo использует YouTube API Services, включая YouTube Data API и YouTube Analytics API, для отчётов по запросу. С разрешения Google приложение читает сведения о канале и роликах, просмотры, время просмотра и источники трафика. Права доступны только для чтения. Вход проходит на сайте Google.</p>
+      <p>Отчёты и графики можно сохранять локально. Если попросить анализ в чате, текст отчёта может получить настроенная модель, включая облачного провайдера. Команда <code>/report</code> собирает отчёт без передачи модели.</p>
+      <p>При использовании функций YouTube действуют <a href="https://www.youtube.com/t/terms">Условия использования YouTube</a>. Как Google обрабатывает данные, описано в <a href="https://policies.google.com/privacy?hl=ru">Политике конфиденциальности Google</a>.</p>
+    </section>
+    <section>
+      <h2>Хранение и удаление</h2>
+      <ul>
+        <li>Чаты и данные сессий хранятся в <code>out/.chats/</code> и <code>out/.sessions/</code>. История ввода — в <code>.kakapo_history</code>. Команда <code>/del &lt;номер&gt;</code> удаляет сохранённый чат. Историю ввода и данные сессий можно удалить отдельно.</li>
+        <li>Отчёты CSV и графики PNG хранятся в <code>out/</code>. Их можно удалять по отдельности.</li>
+        <li>Файл OAuth-клиента находится в <code>out/client_secret.json</code>. Kakapo сохраняет токен в <code>out/token.json</code> с правами <code>0600</code>. Чтобы отключить YouTube, отзови доступ в <a href="https://myaccount.google.com/permissions">настройках аккаунта Google</a> и удали <code>out/token.json</code>. Отчёты на диске можно удалить отдельно.</li>
+      </ul>
+      <p>Удаление локального чата или отчёта не удаляет копии, уже отправленные удалённому провайдеру.</p>
+    </section>
+    <section>
+      <h2>Сайт и контакты</h2>
+      <p>На сайте нет рекламы и скриптов аналитики. Сайт размещён на GitHub Pages. Сведения о данных хостинга и посещений есть в <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">политике конфиденциальности GitHub</a>.</p>
+      <p>Вопросы о конфиденциальности можно задать разработчику через <a href="https://github.com/kakapo-agent/Kakapo/issues">GitHub Issues</a>. Обращения там публичные. Не публикуй токены, ключи и приватные отчёты.</p>
+    </section>
+  </main>
+  <footer class="wrap bottom">
+    <a href="ru.html">Главная</a><a href="https://github.com/kakapo-agent/Kakapo">Kakapo на GitHub</a>
+  </footer>
+</body>
+</html>

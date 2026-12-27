@@ -81,3 +81,10 @@ a:focus-visible, .copy:focus-visible { outline: 2px solid var(--accent); outline
 @keyframes screen-float {
   50% { transform: translateY(-16px); }
 }
+
+.section-heading { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem 1.25rem; flex-wrap: wrap; }
+.language-link { color: var(--accent); }
+@media (max-width: 480px) {
+  .top { flex-wrap: wrap; gap: .75rem; }
+  .top nav { flex-wrap: wrap; gap: .75rem; }
+}

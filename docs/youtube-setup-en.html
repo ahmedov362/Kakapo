@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Set up YouTube Analytics — Kakapo</title>
+  <meta name="description" content="Set up both Google APIs, download the Desktop OAuth JSON, and run your first Kakapo report.">
+  <link rel="canonical" href="https://kakapo-agent.github.io/Kakapo/youtube-setup-en.html">
+  <link rel="icon" href="kakapo_logo.jpg">
+  <link rel="stylesheet" href="style.css?v=4">
+</head>
+<body>
+  <header class="wrap top">
+    <a class="brand" href="./"><img src="kakapo_logo.jpg" width="36" height="36" alt="">Kakapo</a>
+    <nav aria-label="Main navigation"><a href="./#install">Install</a><a class="language-link" href="youtube-setup.html" hreflang="ru" lang="ru">Русский</a></nav>
+  </header>
+  <main class="wrap privacy">
+    <h1>Set up YouTube Analytics</h1>
+    <p>You need Kakapo, a browser, and a Google account with access to the channel's analytics. You download <code>client_secret.json</code>. Kakapo creates <code>token.json</code> after you grant access.</p>
+    <section>
+      <h2>1. Enable both YouTube APIs</h2>
+      <p><a href="https://console.cloud.google.com/projectcreate">Create a Google Cloud project</a> and select it in the console. Enable <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com">YouTube Data API v3</a> for channel and video details and <a href="https://console.cloud.google.com/apis/library/youtubeanalytics.googleapis.com">YouTube Analytics API</a> for views, watch time, and traffic. Kakapo uses OAuth, so a separate API key is unnecessary.</p>
+    </section>
+    <section>
+      <h2>2. Configure Google sign-in</h2>
+      <ol>
+        <li>Open <a href="https://console.cloud.google.com/auth/overview">Google Auth Platform</a> in the same project. If prompted, enter your app name, support email, and contact email.</li>
+        <li>For a personal Google account, select <strong>External</strong> and leave the publishing status set to <strong>Testing</strong>. In <a href="https://console.cloud.google.com/auth/audience">Audience</a>, add the Google account you will sign in with under <strong>Test users</strong>.</li>
+        <li>Open <a href="https://console.cloud.google.com/auth/scopes">Data Access</a> and add both read-only scopes below.</li>
+      </ol>
+      <pre><code>https://www.googleapis.com/auth/youtube.readonly
+https://www.googleapis.com/auth/yt-analytics.readonly</code></pre>
+    </section>
+    <section>
+      <h2>3. Download the Desktop OAuth JSON</h2>
+      <p>Under <a href="https://console.cloud.google.com/auth/clients">Clients</a>, choose <strong>Create client → Desktop app</strong>, name it, and click <strong>Create</strong>. Use <strong>Download JSON</strong>, then put the file in Kakapo's <code>out/</code> folder as <code>client_secret.json</code>. Replace the example filename below with the one you downloaded.</p>
+      <pre><code>mkdir -p out
+chmod 700 out
+install -m 600 "$HOME/Downloads/client_secret_….json" out/client_secret.json</code></pre>
+      <p>Keep both OAuth JSON files on your computer. Do not upload them to GitHub or share their contents.</p>
+    </section>
+    <section>
+      <h2>4. Run your first report</h2>
+      <p>Enter <code>/report</code> in Kakapo or run this from the project directory:</p>
+      <pre><code>uv run --locked python yt_analytics.py 28</code></pre>
+      <p>Sign in with the test account that can access the channel. Review the permissions, grant access, and return to the terminal. Kakapo writes <code>out/token.json</code> and saves available CSV reports and PNG charts under <code>out/</code>.</p>
+      <p>Try <code>/report 7</code>, <code>/report 28 compare</code>, or <code>/report all</code>. The direct command does not send report data to a model. Asking for analysis in chat sends report text to the configured model provider.</p>
+    </section>
+    <section>
+      <h2>Troubleshooting</h2>
+      <ul>
+        <li><strong>Access blocked or 403 at sign-in.</strong> Check that you selected the account listed under <strong>Test users</strong> in the project that issued the JSON.</li>
+        <li><strong>Missing file or invalid_client.</strong> Check <code>out/client_secret.json</code>, the Desktop app type, and whether the client is still active. If you changed clients, move the old <code>out/token.json</code> aside and run <code>/report</code> again.</li>
+        <li><strong>API disabled or quotaExceeded.</strong> Verify that both APIs are enabled in the same project as your OAuth client. Check consumption and the reset time in Google Cloud.</li>
+        <li><strong>Wrong channel or expired authorization.</strong> Move <code>out/token.json</code> aside and sign in again with the appropriate account. Testing authorizations for these scopes expire after seven days.</li>
+      </ul>
+      <p>To disconnect Kakapo, revoke access in <a href="https://myaccount.google.com/permissions">Google Account settings</a> and delete the local <code>out/token.json</code>.</p>
+    </section>
+    <section id="production">
+      <h2>Optional: switch your OAuth project to Production</h2>
+      <p>In your own Google Cloud project, fill in the homepage and privacy policy under <a href="https://console.cloud.google.com/auth/branding">Branding</a>. Go to <a href="https://console.cloud.google.com/auth/audience">Audience</a> and select <strong>Publish app</strong>. Production removes the seven-day Testing limit for newly granted authorization. Google may request verification. <a href="https://support.google.com/cloud/answer/15549945">Google's guide to publishing status</a>.</p>
+      <p>For the Kakapo project, the example URLs are <a href="https://kakapo-agent.github.io/Kakapo/">the Kakapo homepage</a> and <a href="privacy.html">its privacy policy</a>. Use the addresses for your own OAuth application when publishing it.</p>
+    </section>
+  </main>
+  <footer class="wrap bottom">
+    <a href="./">Home</a><a href="privacy.html">Privacy Policy</a>
+  </footer>
+</body>
+</html>
