@@ -3,6 +3,7 @@
 import json
 import os
 import stat
+import sys
 from contextlib import contextmanager
 from pathlib import Path
 from uuid import uuid4
@@ -20,6 +21,17 @@ def parent_directory(path: Path, *, root: Path = PROJECT_ROOT, create: bool = Fa
         raise PermissionError("Путь вне доверенного каталога.") from None
     if not parts or ".." in parts:
         raise PermissionError("Недопустимый путь.")
+    if sys.platform == "darwin" and root == Path("/") and parts[0] in {"var", "tmp", "etc"}:
+        # Resolve only Apple's top-level aliases. Keep every suffix component
+        # under the same descriptor-based checks, including the final name.
+        canonical = Path("/private") / parts[0]
+        try:
+            target = Path(os.readlink(root / parts[0]))
+        except OSError:
+            pass
+        else:
+            if root / target == canonical:
+                parts = ("private", *parts)
     fd = os.open(root, DIRECTORY_FLAGS)
     try:
         for part in parts[:-1]:

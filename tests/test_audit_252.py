@@ -197,7 +197,7 @@ class InstallerPolicyTests(unittest.TestCase):
             binary = root / "uv"
             binary.write_text("#!/bin/sh\nexit 0\n")
             binary.chmod(0o700)
-            self.assertEqual(installer.trusted_uv(binary), binary)
+            self.assertEqual(installer.trusted_uv(binary), binary.resolve())
             binary.chmod(0o777)
             with self.assertRaises(PermissionError):
                 installer.trusted_uv(binary)

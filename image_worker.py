@@ -63,9 +63,22 @@ def convert(data: bytes) -> bytes:
 
 
 def main() -> int:
-    resource.setrlimit(resource.RLIMIT_AS, (512 * 1024 * 1024,) * 2)
-    resource.setrlimit(resource.RLIMIT_CPU, (5, 6))
-    resource.setrlimit(resource.RLIMIT_FSIZE, (16 * 1024 * 1024,) * 2)
+    for kind, (soft, hard) in (
+        (resource.RLIMIT_AS, (512 * 1024 * 1024,) * 2),
+        (resource.RLIMIT_CPU, (5, 6)),
+        (resource.RLIMIT_FSIZE, (16 * 1024 * 1024,) * 2),
+    ):
+        try:
+            current_soft, current_hard = resource.getrlimit(kind)
+            if current_hard != resource.RLIM_INFINITY:
+                hard = min(hard, current_hard)
+            if current_soft != resource.RLIM_INFINITY:
+                soft = min(soft, current_soft)
+            resource.setrlimit(kind, (min(soft, hard), hard))
+        except (OSError, ValueError):
+            # Some kernels reject individual limits. The caller still
+            # enforces a timeout and decoding retains its own size limits.
+            pass
     for key, value in {"MEMORY": "128MiB", "MAP": "128MiB", "DISK": "0",
                        "THREAD": "1", "TIME": "5", "WIDTH": "8192", "HEIGHT": "8192"}.items():
         os.environ[f"MAGICK_{key}_LIMIT"] = value

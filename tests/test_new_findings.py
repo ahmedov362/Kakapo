@@ -68,7 +68,10 @@ class SearchAndReadTests(unittest.TestCase):
 import resource, tools, sys
 from pathlib import Path
 tools.BASE_DIR=Path(sys.argv[1])
-resource.setrlimit(resource.RLIMIT_AS, (192*1024*1024,)*2)
+try:
+    resource.setrlimit(resource.RLIMIT_AS, (192*1024*1024,)*2)
+except (OSError, ValueError):
+    pass
 text=tools.read_file('data.txt')
 assert text == 'Файл слишком большой для безопасной проверки содержимого.'
 print('bounded')
