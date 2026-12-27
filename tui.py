@@ -130,7 +130,6 @@ def dock_chat_prompt(session, transcript: deque):
     app = session.app
     app.full_screen = app.renderer.full_screen = True
     rendered_width = 0
-    viewport_height = 0
     rendered_entry = None
     lines = []
     offset = 0
@@ -139,6 +138,13 @@ def dock_chat_prompt(session, transcript: deque):
     dragging = False
 
     inline_layout = app.layout.container
+    for container in walk(inline_layout):
+        if (
+            isinstance(container, ConditionalContainer)
+            and isinstance(container.content, Window)
+            and container.content.style == "class:bottom-toolbar"
+        ):
+            container.filter &= Condition(lambda: app.output.get_size().rows >= 3)
     composer = HSplit([
         ConditionalContainer(
             Window(height=1),
@@ -150,23 +156,22 @@ def dock_chat_prompt(session, transcript: deque):
     def composer_height():
         size = app.output.get_size()
         height = composer.preferred_height(size.columns, size.rows).preferred
-        return Dimension.exact(height)
+        return Dimension.exact(min(height, size.rows))
 
     def history_text():
-        nonlocal rendered_width, rendered_entry, lines, offset, viewport_height, visible_start, anchor, cursor
+        nonlocal rendered_width, rendered_entry, lines, offset, visible_start, anchor, cursor, dragging
         size = app.output.get_size()
         latest = transcript[-1] if transcript else None
         # A new prompt starts at the latest message. Width changes reflow
         # the original renderables instead of reusing terminal screen rows.
         if rendered_width != size.columns or rendered_entry is not latest:
             lines = render_history_lines(transcript, size.columns)
-            offset = 0
+            if rendered_entry is not latest:
+                offset = 0
             anchor = cursor = None
+            dragging = False
             rendered_width, rendered_entry = size.columns, latest
         height = max(0, size.rows - composer_height().max)
-        if height != viewport_height:
-            offset = 0
-            viewport_height = height
         offset = min(offset, max(0, len(lines) - height))
         end = len(lines) - offset
         visible_start = max(0, end - height)

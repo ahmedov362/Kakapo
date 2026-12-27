@@ -48,6 +48,7 @@ install -m 600 "$HOME/Downloads/client_secret_….json" out/client_secret.json</
     </section>
     <section>
       <h2>Troubleshooting</h2>
+      <p>In Kakapo v2.5.9 and later, <code>/youtube-setup</code> checks for <code>out/client_secret.json</code> and <code>out/token.json</code> and prints the setup guide link. A token can exist locally and still be expired.</p>
       <ul>
         <li><strong>Access blocked or 403 at sign-in.</strong> Check that you selected the account listed under <strong>Test users</strong> in the project that issued the JSON.</li>
         <li><strong>Missing file or invalid_client.</strong> Check <code>out/client_secret.json</code>, the Desktop app type, and whether the client is still active. If you changed clients, move the old <code>out/token.json</code> aside and run <code>/report</code> again.</li>

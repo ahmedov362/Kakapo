@@ -67,6 +67,7 @@ install -m 600 "$HOME/Downloads/client_secret_….json" out/client_secret.json</
 
     <section>
       <h2>Если вход или отчёт не получился</h2>
+      <p>В Kakapo v2.5.9 и новее команда <code>/youtube-setup</code> проверяет наличие файлов <code>out/client_secret.json</code> и <code>out/token.json</code> и печатает ссылку на эту страницу. Наличие токена не означает, что он по-прежнему действителен.</p>
       <ul>
         <li><strong>Access blocked или 403 при входе.</strong> Сверь аккаунт со списком <strong>Test users</strong> в проекте, из которого скачан JSON. Для рабочего аккаунта доступ может ограничивать администратор.</li>
         <li><strong>Файл не найден или invalid_client.</strong> Проверь путь <code>out/client_secret.json</code> и тип <strong>Desktop app</strong>. Если клиент удалён или секрет обновился, замени локальный JSON актуальным. Если остался токен от старого клиента, переименуй <code>out/token.json</code> и повтори вход.</li>

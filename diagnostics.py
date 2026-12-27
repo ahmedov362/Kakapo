@@ -8,6 +8,7 @@ from openai import APIError, DefaultHttpxClient, OpenAI
 
 import storage
 import tools
+from oauth_config import YOUTUBE_SETUP_URL
 from security import ollama_endpoint, provider_api_key
 
 
@@ -44,7 +45,7 @@ def doctor(brain):
 
     token = tools.OUT_DIR / "token.json"
     if not token.exists():
-        lines.append("YouTube · нет авторизации. Настрой out/client_secret.json и запусти /report.")
+        lines.append(f"YouTube · нет авторизации. Проверь файлы командой /youtube-setup, затем запусти /report. {YOUTUBE_SETUP_URL}")
     else:
         try:
             data = json.loads(storage.read_text(token, root=tools.BASE_DIR, private=True))

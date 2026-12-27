@@ -27,13 +27,21 @@ from analytics_protocol import (
     MAX_EXPLICIT_RANGE_DAYS,
     TRAFFIC_DETAIL_SOURCES,
 )
-from oauth_config import canonical_google_client_config
+from oauth_config import YOUTUBE_SETUP_URL, canonical_google_client_config
 from sessions_update import atomic_write_json
 from terminal_text import one_line
 from terminal_text import safe_print as print
 
 BASE_DIR = Path(__file__).resolve().parent
 HERE = BASE_DIR / "out"
+PARTIAL_DATA_NOTE = "YouTube может скрывать часть данных, поэтому суммы строк могут не совпадать с итогом канала."
+
+
+def content_format_label(value: str) -> str:
+    labels = {"shorts": "Shorts", "videoondemand": "Обычные видео"}
+    return labels.get(value.replace("_", "").casefold(), value)
+
+
 def run_report(metadata, argv):
     import matplotlib
 
@@ -45,6 +53,8 @@ def run_report(metadata, argv):
     from google.oauth2.credentials import Credentials
     from google_auth_oauthlib.flow import InstalledAppFlow
     from googleapiclient.discovery import build
+    from matplotlib.font_manager import FontProperties, findfont, get_font
+    from oauthlib.oauth2 import InvalidClientError
 
     try:
         storage.ensure_directory(HERE, root=BASE_DIR)
@@ -134,15 +144,20 @@ def run_report(metadata, argv):
             creds = None
     if not creds or not creds.valid:
         if args.no_browser:
-            parser.exit(2, "Настрой OAuth (out/client_secret.json) и выполни /report вручную, чтобы подтвердить доступ.\n")
+            parser.exit(2, f"Настрой OAuth (out/client_secret.json) и выполни /report вручную: {YOUTUBE_SETUP_URL}\n")
         try:
             client_data = canonical_google_client_config(
                 json.loads(storage.read_text(CLIENT, root=BASE_DIR, private=True))
             )
             flow = InstalledAppFlow.from_client_config(client_data, SCOPES)
+        except FileNotFoundError:
+            parser.exit(2, f"Не найден out/client_secret.json. Инструкция: {YOUTUBE_SETUP_URL}\n")
         except (OSError, ValueError, TypeError, AttributeError):
-            parser.exit(2, "Проверь out/client_secret.json: требуется обычный файл OAuth-клиента без ссылок.\n")
-        creds = flow.run_local_server(port=0)
+            parser.exit(2, f"Проверь out/client_secret.json: нужен обычный JSON OAuth-клиента Desktop. Инструкция: {YOUTUBE_SETUP_URL}\n")
+        try:
+            creds = flow.run_local_server(port=0)
+        except InvalidClientError:
+            parser.exit(2, f"Google отклонил OAuth-клиент (invalid_client). Проверь out/client_secret.json. Инструкция: {YOUTUBE_SETUP_URL}\n")
         atomic_write_json(TOKEN, json.loads(creds.to_json()))
 
     def save_table(frame, path):
@@ -188,6 +203,8 @@ def run_report(metadata, argv):
         }
         title, dimensions, metrics, options = specs[args.section]
         print(f"\n=== {title} ===")
+        if args.section in {"countries", "devices", "demographics"}:
+            print(PARTIAL_DATA_NOTE)
         if args.section == "demographics":
             print("viewerPercentage — доля среди зрителей, для которых YouTube вернул демографию. Это не доля всех зрителей.")
         elif args.section == "subscribed":
@@ -226,7 +243,7 @@ def run_report(metadata, argv):
             formats.insert(1, "endDate", end)
             for row in formats.to_dict("records"):
                 print(
-                    f"{row['creatorContentType']}: просмотры {row['views']}, "
+                    f"{content_format_label(row['creatorContentType'])}: просмотры {row['views']}, "
                     f"engagedViews {row['engagedViews']}, минуты {row['estimatedMinutesWatched']}, "
                     f"средний просмотр {row['averageViewDuration']} с ({row['averageViewPercentage']}%)"
                 )
@@ -295,10 +312,17 @@ def run_report(metadata, argv):
                 print(f"    за период: {int(r['views'])} пр. | {int(r['estimatedMinutesWatched'])} мин | среднее {int(r['averageViewDuration'])}с | всего: {total_views} | https://youtu.be/{vid}")
             save_table(dfv, HERE / "top_videos.csv")
             print(f"Топ сохранён: {HERE / 'top_videos.csv'}")
-            titles = [one_line(det_map.get(str(video_id), {}).get("snippet", {}).get("title", str(video_id)), 42)
-                      for video_id in dfv["video"]]
+            font_path = findfont(FontProperties(family="DejaVu Sans"))
+            supported = get_font(font_path).get_charmap()
+            titles = []
+            for video_id in dfv["video"].astype(str):
+                title = one_line(det_map.get(video_id, {}).get("snippet", {}).get("title", video_id), 200)
+                label = "".join(char for char in title if ord(char) in supported)
+                titles.append(one_line(label, 42) or video_id)
             plt.figure(figsize=(9, max(4, len(dfv) * 0.45)))
-            plt.barh(titles[::-1], dfv["views"][::-1])
+            positions = range(len(titles))
+            plt.barh(positions, dfv["views"][::-1])
+            plt.yticks(positions, titles[::-1], fontproperties=FontProperties(fname=font_path), parse_math=False)
             plt.xlabel("Просмотры")
             plt.title(f"Топ видео: {start} .. {end}")
             top_chart = HERE / "top_videos.png"
@@ -440,6 +464,7 @@ def run_report(metadata, argv):
             options = {"sort": "-views", "maxResults": 25}
             filters.append(f"insightTrafficSourceType=={args.traffic_source}")
             print(f"\n=== ДЕТАЛИ ТРАФИКА: {args.traffic_source} ===")
+            print(PARTIAL_DATA_NOTE)
         response = analytics.reports().query(
             ids="channel==MINE", startDate=start, endDate=end, dimensions=dimension,
             metrics=metrics, filters=";".join(filters), **options,
@@ -711,7 +736,7 @@ def run_report(metadata, argv):
         else:
             formats = compare_rows(current_formats, previous_formats, format_key, format_metrics)
             for row in formats.to_dict("records"):
-                print(row[format_key])
+                print(content_format_label(row[format_key]))
                 for metric in format_metrics:
                     print("  " + display_delta(labels[metric], row[f"{metric}_previous"], row[f"{metric}_current"]))
             save_comparison(formats, "format_comparison.csv")
@@ -721,7 +746,7 @@ def run_report(metadata, argv):
                 if biggest["views_change"]:
                     print(
                         f"Наибольшее изменение среди форматов с данными за оба периода: "
-                        f"{biggest[format_key]} ({biggest['views_change']:+g} просмотров)."
+                        f"{content_format_label(biggest[format_key])} ({biggest['views_change']:+g} просмотров)."
                     )
 
         print("\n=== СРАВНЕНИЕ ИСТОЧНИКОВ ТРАФИКА ===")

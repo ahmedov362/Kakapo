@@ -2,6 +2,7 @@ import getpass
 import json
 import math
 import os
+import stat
 import subprocess
 import sys
 from collections import deque
@@ -27,6 +28,7 @@ import storage
 import tools
 from analytics_protocol import AUDIENCE_SECTIONS, MAX_RESULT_BYTES, decode_result
 from bounded_process import OutputLimitExceeded, run_bounded
+from oauth_config import YOUTUBE_SETUP_URL
 from security import (
     CONFIG_KEYS,
     load_provider_config,
@@ -224,6 +226,7 @@ def main():
     commands = {
         '/setup': 'Сменить провайдера, модель и ключ',
         '/doctor': 'Проверить подключение и настройки',
+        '/youtube-setup': f'Подключение YouTube: статус OAuth-файлов и инструкция {YOUTUBE_SETUP_URL}',
         '/max-tokens': 'Задать лимит ответа: /max-tokens 2048',
         '/report-mode': 'Режим отчётов для модели: /report-mode compact или full',
         '/context': 'Показать примерный размер текущего контекста',
@@ -450,6 +453,20 @@ def main():
                     elif q == "/doctor":
                         from diagnostics import doctor
                         print(doctor(brain))
+                        continue
+                    elif q == "/youtube-setup":
+                        for name in ("client_secret.json", "token.json"):
+                            try:
+                                mode = (tools.OUT_DIR / name).lstat().st_mode
+                            except FileNotFoundError:
+                                status = "не найден"
+                            except OSError:
+                                status = "не удалось проверить"
+                            else:
+                                status = "найден" if stat.S_ISREG(mode) else "ожидается обычный файл без симлинка"
+                            print(f"out/{name}: {status}")
+                        print(f"Инструкция: {YOUTUBE_SETUP_URL}")
+                        print("После настройки запусти /report для входа в Google.")
                         continue
                     elif q.split(maxsplit=1)[0] == "/max-tokens":
                         value = q.partition(" ")[2].strip()

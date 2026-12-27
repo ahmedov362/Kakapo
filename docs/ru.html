@@ -61,7 +61,7 @@ bash install.sh</code></pre>
     <section class="report" aria-labelledby="report-title">
       <div>
         <h2 id="report-title">YouTube Analytics из терминала</h2>
-        <p>После настройки Google OAuth запусти отчёт за 28 дней. Укажи своё число дней, введи <code>/report all</code> для всей истории канала или попроси Kakapo проанализировать ролик по ссылке.</p>
+        <p>После настройки Google OAuth введи <code>/report 28 compare</code>, чтобы сравнить итоги канала, форматы и источники трафика с предыдущим периодом. Начиная с v2.5.9, <code>/youtube-setup</code> показывает, какие OAuth-файлы найдены, и даёт ссылку на инструкцию.</p>
         <div class="command">
           <button type="button" class="copy" data-copy="report-command" aria-label="Скопировать команду отчёта YouTube Analytics">Копировать</button>
           <pre><code id="report-command">uv run --locked python yt_analytics.py 28</code></pre>

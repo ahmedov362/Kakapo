@@ -671,15 +671,16 @@ def shell(command: str) -> str:
             Path(cmd[0]).name.casefold(),
         ):
             return "Эту команду нельзя использовать!"
-        if (Path(cmd[0]).name.casefold() == "git" and len(cmd) > 1
-                and (any(arg in {"grep", "show", "cat-file", "archive"} for arg in cmd[1:])
-                     or any(arg in {"-p", "--patch"} for arg in cmd[1:]))):
-            return "Эта форма Git может читать содержимое файлов; для поиска используй grep -r по разрешённым файлам."
-        if Path(cmd[0]).name.casefold() == "git" and len(cmd) > 1 and cmd[1].startswith("-"):
-            return "Глобальные опции Git в shell заблокированы; укажи обычную подкоманду без -c/-C и перенаправления репозитория."
-        if (Path(cmd[0]).name.casefold() == "git" and len(cmd) > 1
-                and cmd[1] in {"clone", "worktree", "init"}):
-            return "Эта команда Git может создавать файлы вне каталога out/ и заблокирована."
+        if Path(cmd[0]).name.casefold() == "git" and len(cmd) > 1:
+            subcommand = cmd[1]
+            # Accept a subcommand in the first position only. Git global
+            # options can change the repository or execution configuration.
+            if subcommand.startswith("-"):
+                return "Глобальные опции Git в shell заблокированы; укажи обычную подкоманду без -c/-C и перенаправления репозитория."
+            if subcommand in {"clone", "worktree", "init"}:
+                return "Эта команда Git может создавать файлы вне каталога out/ и заблокирована."
+            if any(arg in {"grep", "show", "cat-file", "archive", "-p", "--patch"} for arg in cmd[1:]):
+                return "Эта форма Git может читать содержимое файлов; для поиска используй grep -r по разрешённым файлам."
         if len(cmd) == 2 and cmd[0] == "grep" and not cmd[1].startswith("-"):
             cmd = ["grep", "-r", cmd[1], "."]
         approval_command = shlex.join(cmd)

@@ -120,6 +120,7 @@ For another OpenAI-compatible service, configure `KAKAPO_BACKEND=openai`, `KAKAP
 | `/` or `/help` | Show the command list |
 | `/setup` | Change provider, model, base URL and key without restarting |
 | `/doctor` | Check provider, model, YouTube authorization and terminal graphics |
+| `/youtube-setup` | Show OAuth file status and the setup guide link |
 | `/verbose on` or `/verbose off` | Show or hide tool steps and generation stats |
 | `/debug` or `/debug off` | Toggle diagnostics without tool contents or secrets |
 | `/context` | Estimate the size of the prepared chat history and show the response limit |
@@ -141,7 +142,7 @@ Chat files are stored in `out/.chats/`. Prompt-toolkit input history is stored i
 
 [Detailed YouTube OAuth walkthrough](https://kakapo-agent.github.io/Kakapo/youtube-setup-en.html)
 
-With a model that supports tool calling, ask Kakapo for channel totals, top videos, traffic sources, daily views and watch time, or a comparison with the preceding period. You can give exact dates or ask for the daily trend of a video using its YouTube link, ID, or title. Two videos can be compared over the same number of first days after publication. Ambiguous title searches display the original YouTube titles and links for you to choose from. Use `/report` to authorize Google OAuth interactively.
+With a model that supports tool calling, ask Kakapo for channel totals, top videos, traffic sources, daily views and watch time, or a comparison with the preceding period. You can give exact dates or ask for the daily trend of a video using its YouTube link, ID, or title. Two videos can be compared over the same number of first days after publication. Ambiguous title searches display the original YouTube titles and links for you to choose from. Use `/youtube-setup` to check for the local OAuth files and get the setup link. Use `/report` for the first interactive Google sign-in.
 
 Kakapo uses the YouTube Data API v3 and YouTube Analytics API v2.
 
@@ -153,7 +154,7 @@ Kakapo uses the YouTube Data API v3 and YouTube Analytics API v2.
 
 Do not publish or commit `client_secret.json` or `token.json`.
 
-Use `/report all` for the full channel history. Try `/report 28` or `/report 28 compare` in chat with any backend. Reports cover completed calendar days through yesterday. A comparison uses the preceding period of the same length. It compares channel totals, content formats, and traffic sources. Missing rows remain blank in CSV, and a zero baseline has no percentage change. It saves `out/channel_comparison.csv`, `out/format_comparison.csv`, and, when traffic data is available, `out/traffic_comparison.csv` and `out/traffic_comparison.png` when both periods have data.
+Use `/report all` for the full channel history. Try `/report 28` or `/report 28 compare` in chat with any backend. Reports cover completed calendar days through yesterday. A comparison uses the preceding period of the same length. It compares channel totals, content formats, and traffic sources. Missing rows remain blank in CSV, and a zero baseline has no percentage change. It saves `out/channel_comparison.csv`, `out/format_comparison.csv`, and `out/traffic_comparison.csv` as data becomes available. The traffic comparison chart requires at least one source with views in both periods.
 
 Run a report from the project directory:
 
@@ -169,7 +170,7 @@ The period can be any positive number of days (28 by default). Use `--all-time` 
 - `traffic_comparison.csv` and `traffic_comparison.png` — traffic sources in two adjacent periods;
 - `video_comparison.csv` and `video_comparison.png` — two videos over equal first days after publication.
 
-For a video report, ask Kakapo to analyse its link since publication. The tool returns the verified title, publication timestamp, period totals and daily data. Current channel counters are lifetime values. Report metrics cover the requested dates through yesterday, subject to API availability. CTR, retention and audience demographics are not collected by the current tool.
+For a video report, ask Kakapo to analyse its link since publication. The tool returns the verified title, publication timestamp, period totals and daily data. Current channel counters are lifetime values. Report metrics cover the requested dates through yesterday, subject to API availability. CTR is not currently included.
 
 Direct CLI examples:
 
@@ -184,7 +185,7 @@ Video comparisons require both videos to have completed the requested number of 
 
 Ask for audience retention using a video link to get `out/retention.csv` and `out/retention.png`. Ask for search terms, related videos, external sites, or hashtags to get a traffic breakdown in `out/traffic_detail.csv`.
 
-Use `/report <section> [days|all]` with `subscribed`, `countries`, `devices`, `demographics`, `sharing`, or `playlists`. Demographic percentages cover the audience for which YouTube returned demographics. Ask for concurrent viewers using a livestream link to get `out/livestream.csv` and `out/livestream.png`.
+Use `/report <section> [days|all]` with `subscribed`, `countries`, `devices`, `demographics`, `sharing`, or `playlists`. Demographic percentages cover only the audience for which YouTube returned demographics. YouTube can omit rows in device, country, demographic, and detailed traffic reports, so their totals may differ from channel totals. Ask for concurrent viewers using a livestream link to get `out/livestream.csv` and `out/livestream.png`.
 
 ## Safety and local data
 
@@ -202,7 +203,7 @@ Use `/report <section> [days|all]` with `subscribed`, `countries`, `devices`, `d
 | `kakapo: command not found` | Run `~/.local/bin/kakapo` or add `~/.local/bin` to `PATH`. |
 | Ollama does not respond | Check that its service is running and `qwen3:8b` is downloaded. |
 | Groq returns `401` | Check that the key is valid and has no extra characters. Do not post it publicly. |
-| OAuth file is missing | Check for `out/client_secret.json`. |
+| Missing OAuth file or `invalid_client` | Run `/youtube-setup` and check your local Desktop client JSON. |
 | YouTube API is unavailable | Check that both APIs are enabled, OAuth is configured, and Google APIs are reachable from your network. |
 | Images do not appear | Check ImageMagick and terminal image support. |
 
