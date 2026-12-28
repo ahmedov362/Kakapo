@@ -7,6 +7,7 @@ from typing import Any
 GOOGLE_AUTH_URI = "https://accounts.google.com/o/oauth2/auth"
 GOOGLE_TOKEN_URI = "https://oauth2.googleapis.com/token"
 YOUTUBE_SETUP_URL = "https://kakapo-agent.github.io/Kakapo/youtube-setup.html"
+OAUTH_BROWSER_NOTICE = "YouTube OAuth: "
 
 
 def canonical_google_client_config(value: Any) -> dict[str, dict[str, Any]]:

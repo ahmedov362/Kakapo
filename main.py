@@ -28,7 +28,7 @@ import storage
 import tools
 from analytics_protocol import AUDIENCE_SECTIONS, MAX_RESULT_BYTES, decode_result
 from bounded_process import OutputLimitExceeded, run_bounded
-from oauth_config import YOUTUBE_SETUP_URL
+from oauth_config import OAUTH_BROWSER_NOTICE, YOUTUBE_SETUP_URL
 from security import (
     CONFIG_KEYS,
     load_provider_config,
@@ -553,14 +553,22 @@ def main():
                             command.extend(["--section", section])
                         if compare:
                             command.append("--compare")
+
+                        def show_oauth_notice(line):
+                            if line.startswith(OAUTH_BROWSER_NOTICE):
+                                safe_print(line, flush=True)
+
                         try:
                             print("Собираю отчёт YouTube…")
                             result = run_bounded(
                                 command, cwd=tools.BASE_DIR, timeout=180,
                                 max_stdout=MAX_RESULT_BYTES, max_stderr=32 * 1024,
+                                on_stderr_line=show_oauth_notice,
                             )
                             if result.returncode:
-                                print(result.stderr.strip() or f"Не удалось собрать отчёт (код {result.returncode}).")
+                                error = "\n".join(line for line in result.stderr.splitlines()
+                                                  if not line.startswith(OAUTH_BROWSER_NOTICE))
+                                print(error.strip() or f"Не удалось собрать отчёт (код {result.returncode}).")
                                 continue
                             try:
                                 report = decode_result(result.stdout)

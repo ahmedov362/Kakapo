@@ -12,9 +12,12 @@
 import argparse
 import io
 import json
+import os
 import re
+import stat
 import sys
 import unicodedata
+import webbrowser
 from contextlib import redirect_stdout
 from datetime import date, timedelta
 from html import unescape
@@ -27,7 +30,11 @@ from analytics_protocol import (
     MAX_EXPLICIT_RANGE_DAYS,
     TRAFFIC_DETAIL_SOURCES,
 )
-from oauth_config import YOUTUBE_SETUP_URL, canonical_google_client_config
+from oauth_config import (
+    OAUTH_BROWSER_NOTICE,
+    YOUTUBE_SETUP_URL,
+    canonical_google_client_config,
+)
 from sessions_update import atomic_write_json
 from terminal_text import one_line
 from terminal_text import safe_print as print
@@ -51,7 +58,7 @@ def run_report(metadata, argv):
     from google.auth.exceptions import RefreshError
     from google.auth.transport.requests import Request
     from google.oauth2.credentials import Credentials
-    from google_auth_oauthlib.flow import InstalledAppFlow
+    from google_auth_oauthlib.flow import InstalledAppFlow, WSGITimeoutError
     from googleapiclient.discovery import build
     from matplotlib.font_manager import FontProperties, findfont, get_font
     from oauthlib.oauth2 import InvalidClientError
@@ -146,18 +153,53 @@ def run_report(metadata, argv):
         if args.no_browser:
             parser.exit(2, f"Настрой OAuth (out/client_secret.json) и выполни /report вручную: {YOUTUBE_SETUP_URL}\n")
         try:
-            client_data = canonical_google_client_config(
-                json.loads(storage.read_text(CLIENT, root=BASE_DIR, private=True))
-            )
-            flow = InstalledAppFlow.from_client_config(client_data, SCOPES)
+            info = CLIENT.lstat()
         except FileNotFoundError:
             parser.exit(2, f"Не найден out/client_secret.json. Инструкция: {YOUTUBE_SETUP_URL}\n")
-        except (OSError, ValueError, TypeError, AttributeError):
-            parser.exit(2, f"Проверь out/client_secret.json: нужен обычный JSON OAuth-клиента Desktop. Инструкция: {YOUTUBE_SETUP_URL}\n")
+        except OSError:
+            parser.exit(2, f"Не могу проверить out/client_secret.json. Проверь доступ к каталогу out/. Инструкция: {YOUTUBE_SETUP_URL}\n")
+        if stat.S_ISREG(info.st_mode) and info.st_uid != os.getuid():
+            parser.exit(
+                2, "Не могу прочитать out/client_secret.json: файл принадлежит другому пользователю.\n"
+                'Из папки Kakapo: sudo chown "$(id -u):$(id -g)" out/client_secret.json\n'
+                f"Затем: chmod 600 out/client_secret.json\nИнструкция: {YOUTUBE_SETUP_URL}\n",
+            )
         try:
-            creds = flow.run_local_server(port=0)
+            raw_client = storage.read_text(CLIENT, root=BASE_DIR, private=True)
+        except FileNotFoundError:
+            parser.exit(2, f"Не найден out/client_secret.json. Инструкция: {YOUTUBE_SETUP_URL}\n")
+        except OSError:
+            parser.exit(2, f"Не могу прочитать out/client_secret.json. Проверь права и убедись, что это обычный файл без ссылок. Инструкция: {YOUTUBE_SETUP_URL}\n")
+        try:
+            client_data = canonical_google_client_config(json.loads(raw_client))
+        except ValueError:
+            parser.exit(2, f"Некорректный out/client_secret.json: нужен JSON OAuth-клиента Desktop. Инструкция: {YOUTUBE_SETUP_URL}\n")
+
+        class BrowserFallbackFlow(InstalledAppFlow):
+            def authorization_url(self, **kwargs):
+                url, state = super().authorization_url(**kwargs)
+                print(f"{OAUTH_BROWSER_NOTICE}{url}", file=sys.stderr, flush=True)
+                try:
+                    opened = webbrowser.open(url, new=1, autoraise=True)
+                except (webbrowser.Error, OSError):
+                    opened = False
+                if not opened:
+                    print(f"{OAUTH_BROWSER_NOTICE}Браузер не открылся. Открой ссылку выше вручную.",
+                          file=sys.stderr, flush=True)
+                return url, state
+
+        try:
+            flow = BrowserFallbackFlow.from_client_config(client_data, SCOPES)
+            creds = flow.run_local_server(
+                host="127.0.0.1", port=0, open_browser=False, authorization_prompt_message=None,
+                timeout_seconds=150,
+            )
         except InvalidClientError:
             parser.exit(2, f"Google отклонил OAuth-клиент (invalid_client). Проверь out/client_secret.json. Инструкция: {YOUTUBE_SETUP_URL}\n")
+        except webbrowser.Error:
+            parser.exit(2, "Не удалось запустить браузер. Запусти /report снова и открой новую ссылку из терминала вручную.\n")
+        except WSGITimeoutError:
+            parser.exit(2, "Google не вернул подтверждение вовремя. Запусти /report снова и открой новую ссылку.\n")
         atomic_write_json(TOKEN, json.loads(creds.to_json()))
 
     def save_table(frame, path):
