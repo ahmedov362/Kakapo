@@ -20,6 +20,10 @@
 
 [Данные о численности — Department of Conservation](https://www.doc.govt.nz/news/media-releases/2026-media-releases/kakapo-population-reaches-new-milestone/) · [О птице](https://www.doc.govt.nz/kakapo/) · [Программа Kākāpō Recovery](https://www.doc.govt.nz/our-work/kakapo-recovery/)
 
+## Демонстрация
+
+![Демонстрация Kakapo в терминале](kakapo-demo.gif)
+
 ## Скриншоты
 
 ### Интерфейс в терминале

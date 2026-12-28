@@ -20,6 +20,10 @@ This project is named in honour of the **kākāpō**, a nocturnal, flightless pa
 
 [Population update — Department of Conservation](https://www.doc.govt.nz/news/media-releases/2026-media-releases/kakapo-population-reaches-new-milestone/) · [About the bird](https://www.doc.govt.nz/kakapo/) · [Kākāpō Recovery](https://www.doc.govt.nz/our-work/kakapo-recovery/)
 
+## Demo
+
+![Kakapo terminal demo](kakapo-demo.gif)
+
 ## Screenshots
 
 ### Terminal interface
