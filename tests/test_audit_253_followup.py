@@ -99,7 +99,10 @@ class ConfirmationAndEnvironmentTests(unittest.TestCase):
         commands = (
             "git config --global example.setting value", "git config --local --list",
             "git clean -f", "git clean -fd", "git clean -fdx", "git-clean -f",
-            "git-config --list", "find . -fprint result", "find . -fprint0 result",
+            "git-config --list", "git difftool", "git mergetool",
+            "git bisect run true", "git submodule foreach true",
+            "git filter-branch --tree-filter true", "git rebase --exec true HEAD~1",
+            "find . -fprint result", "find . -fprint0 result",
             "find . -fprintf result %p", "gfind . -fls result",
         )
         with patch.object(tools, "confirm_command") as confirm, patch.object(tools, "run_bounded") as run:

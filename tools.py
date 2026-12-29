@@ -685,8 +685,14 @@ def shell(command: str) -> str:
             # options can change the repository or execution configuration.
             if subcommand.startswith("-"):
                 return "Глобальные опции Git в shell заблокированы; укажи обычную подкоманду без -c/-C и перенаправления репозитория."
-            if subcommand in {"config", "clean"}:
-                return "Эта команда Git заблокирована."
+            if subcommand in {
+                "config", "clean", "difftool", "mergetool", "filter-branch", "submodule",
+            }:
+                return "Эта команда Git может запускать настроенные команды или изменять файлы и заблокирована."
+            if subcommand == "bisect" and any(arg == "run" for arg in cmd[2:]):
+                return "git bisect run запускает внешнюю команду и заблокирован."
+            if subcommand in {"rebase", "rebase--interactive"} and "--exec" in cmd[2:]:
+                return "git rebase --exec запускает внешнюю команду и заблокирован."
             if subcommand in {"clone", "worktree", "init"}:
                 return "Эта команда Git может создавать файлы вне каталога out/ и заблокирована."
             if any(arg in {"grep", "show", "cat-file", "archive", "-p", "--patch"} for arg in cmd[1:]):
