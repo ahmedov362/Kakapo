@@ -117,7 +117,7 @@ def read_text(path: Path, *, root: Path = PROJECT_ROOT, private: bool = False) -
 
 
 @contextmanager
-def private_writer(path: Path, *, root: Path = PROJECT_ROOT, binary: bool = False):
+def private_writer(path: Path, *, root: Path = PROJECT_ROOT, binary: bool = False, overwrite: bool = True):
     """Atomically replace a regular file; never follow its final component."""
     with parent_directory(path, root=root, create=True) as (directory, name):
         try:
@@ -131,7 +131,10 @@ def private_writer(path: Path, *, root: Path = PROJECT_ROOT, binary: bool = Fals
             options = {} if binary else {"encoding": "utf-8", "newline": ""}
             with os.fdopen(fd, "wb" if binary else "w", **options) as handle:
                 yield handle
-            os.replace(temporary, name, src_dir_fd=directory, dst_dir_fd=directory)
+            if overwrite:
+                os.replace(temporary, name, src_dir_fd=directory, dst_dir_fd=directory)
+            else:
+                os.link(temporary, name, src_dir_fd=directory, dst_dir_fd=directory, follow_symlinks=False)
         finally:
             try:
                 os.unlink(temporary, dir_fd=directory)

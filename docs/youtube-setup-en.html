@@ -33,7 +33,7 @@ https://www.googleapis.com/auth/yt-analytics.readonly</code></pre>
     </section>
     <section>
       <h2>3. Download the Desktop OAuth JSON</h2>
-      <p>Under <a href="https://console.cloud.google.com/auth/clients">Clients</a>, choose <strong>Create client → Desktop app</strong>, name it, and click <strong>Create</strong>. Use <strong>Download JSON</strong>, then put the file in Kakapo's <code>out/</code> folder as <code>client_secret.json</code>. Replace the example filename below with the one you downloaded.</p>
+      <p>Under <a href="https://console.cloud.google.com/auth/clients">Clients</a>, choose <strong>Create client → Desktop app</strong>, name it, and click <strong>Create</strong>. Use <strong>Download JSON</strong>, then run <code>/youtube-setup</code> in Kakapo. It imports a single matching Desktop client from Downloads as <code>out/client_secret.json</code>. If several match, choose the right file from the list and copy it manually. Replace the example filename below with the one you downloaded.</p>
       <pre><code>mkdir -p out
 chmod 700 out
 install -m 600 "$HOME/Downloads/client_secret_….json" out/client_secret.json</code></pre>

@@ -157,7 +157,7 @@ For another OpenAI-compatible service, configure `KAKAPO_BACKEND=openai`, `KAKAP
 | `/` or `/help` | Show the command list |
 | `/setup` | Change provider, model, base URL and key without restarting |
 | `/doctor` | Check provider, model, YouTube authorization and terminal graphics |
-| `/youtube-setup` | Show OAuth file status and the setup guide link |
+| `/youtube-setup` | Import a single Desktop OAuth JSON from Downloads if needed, then show file status and the setup guide |
 | `/verbose on` or `/verbose off` | Show or hide tool steps and generation stats |
 | `/debug` or `/debug off` | Toggle diagnostics without tool contents or secrets |
 | `/context` | Estimate the size of the prepared chat history and show the response limit |

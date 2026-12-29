@@ -28,7 +28,11 @@ import storage
 import tools
 from analytics_protocol import AUDIENCE_SECTIONS, MAX_RESULT_BYTES, decode_result
 from bounded_process import OutputLimitExceeded, run_bounded
-from oauth_config import OAUTH_BROWSER_NOTICE, YOUTUBE_SETUP_URL
+from oauth_config import (
+    OAUTH_BROWSER_NOTICE,
+    YOUTUBE_SETUP_URL,
+    import_downloaded_client,
+)
 from security import (
     CONFIG_KEYS,
     load_provider_config,
@@ -226,7 +230,7 @@ def main():
     commands = {
         '/setup': 'Сменить провайдера, модель и ключ',
         '/doctor': 'Проверить подключение и настройки',
-        '/youtube-setup': f'Подключение YouTube: статус OAuth-файлов и инструкция {YOUTUBE_SETUP_URL}',
+        '/youtube-setup': f'Подключение YouTube: импорт OAuth JSON, статус файлов и инструкция {YOUTUBE_SETUP_URL}',
         '/max-tokens': 'Задать лимит ответа: /max-tokens 2048',
         '/report-mode': 'Режим отчётов для модели: /report-mode compact или full',
         '/context': 'Показать примерный размер текущего контекста',
@@ -455,6 +459,20 @@ def main():
                         print(doctor(brain))
                         continue
                     elif q == "/youtube-setup":
+                        try:
+                            imported, candidates = import_downloaded_client(
+                                tools.OUT_DIR / "client_secret.json", root=tools.BASE_DIR,
+                            )
+                            if imported:
+                                print(f"Импортирован Desktop-клиент из загрузок: {candidates[0]!r}")
+                            elif len(candidates) > 1:
+                                print("Найдено несколько Desktop-клиентов. Выбери нужный и скопируй его в out/client_secret.json:")
+                                for name in candidates:
+                                    print(f"  {name!r}")
+                        except FileExistsError:
+                            print("out/client_secret.json уже появился. Импорт пропущен.")
+                        except OSError:
+                            print("Не удалось импортировать OAuth-файл. Проверь доступ к папке загрузок и каталогу out/.")
                         for name in ("client_secret.json", "token.json"):
                             try:
                                 mode = (tools.OUT_DIR / name).lstat().st_mode

@@ -45,7 +45,7 @@ https://www.googleapis.com/auth/yt-analytics.readonly</code></pre>
       <ol>
         <li>Открой <a href="https://console.cloud.google.com/auth/clients">Clients</a> и нажми <strong>Create client</strong>.</li>
         <li>В поле <strong>Application type</strong> выбери <strong>Desktop app</strong>. Введи имя клиента и нажми <strong>Create</strong>. Kakapo сам настроит локальный адрес возврата при входе.</li>
-        <li>Нажми <strong>Download JSON</strong> при создании клиента и сохрани файл. Переименуй его в <code>client_secret.json</code> и положи в папку <code>out/</code> внутри Kakapo.</li>
+        <li>Нажми <strong>Download JSON</strong> при создании клиента и сохрани файл. Введи <code>/youtube-setup</code> в Kakapo. Если в загрузках один подходящий <code>client_secret*.json</code>, Kakapo скопирует его в <code>out/client_secret.json</code>. Если файлов несколько, выбери нужный из списка и скопируй его вручную.</li>
       </ol>
       <p>Пример из корня проекта. Замени <code>client_secret_….json</code> на имя скачанного файла:</p>
       <pre><code>mkdir -p out
