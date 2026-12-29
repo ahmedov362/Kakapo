@@ -85,6 +85,10 @@ cd Kakapo
 bash install.sh
 ```
 
+For an explicit choice, run `bash install.sh --lite` for CSV reports without pandas, matplotlib, or generated PNG charts, or `bash install.sh --full` for the full analytics stack. On first interactive installation, Enter accepts Lite on Termux or Full on desktop. Kakapo remembers the choice in `${XDG_CONFIG_HOME:-~/.config}/kakapo/install-mode`. Run the installer again with either flag to switch. Your provider settings and reports stay in place.
+
+Use the installed `kakapo` launcher to keep the selected mode. For a manual Lite launch, use `uv run --locked --no-default-groups python main.py`.
+
 Install `uv` first and put it on your PATH, or set `KAKAPO_UV_BIN` to its absolute path. Run the installer as your normal user, without sudo. It validates the selected uv executable, syncs locked Python dependencies and atomically creates `~/.local/bin/kakapo`. Choose your provider when Kakapo first starts. System packages, services and model downloads are managed separately.
 
 ### Ollama

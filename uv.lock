@@ -628,10 +628,8 @@ dependencies = [
     { name = "google-api-python-client" },
     { name = "google-auth-httplib2" },
     { name = "google-auth-oauthlib" },
-    { name = "matplotlib" },
     { name = "ollama" },
     { name = "openai" },
-    { name = "pandas" },
     { name = "pillow" },
     { name = "prompt-toolkit" },
     { name = "rich" },
@@ -639,20 +637,30 @@ dependencies = [
     { name = "wand" },
 ]
 
+[package.dev-dependencies]
+full = [
+    { name = "matplotlib" },
+    { name = "pandas" },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "google-api-python-client", specifier = ">=2.204.0" },
     { name = "google-auth-httplib2", specifier = ">=0.4.4" },
     { name = "google-auth-oauthlib", specifier = ">=1.5.0" },
-    { name = "matplotlib", specifier = ">=3.11.2" },
     { name = "ollama", specifier = ">=0.6.4" },
     { name = "openai", specifier = ">=3.63.0" },
-    { name = "pandas", specifier = ">=3.1.2" },
     { name = "pillow", specifier = ">=12.0.0" },
     { name = "prompt-toolkit", specifier = ">=3.0.53" },
     { name = "rich", specifier = ">=15.0.0" },
     { name = "term-image", specifier = ">=0.7.2" },
     { name = "wand", specifier = ">=0.7.3" },
+]
+
+[package.metadata.requires-dev]
+full = [
+    { name = "matplotlib", specifier = ">=3.11.2" },
+    { name = "pandas", specifier = ">=3.1.2" },
 ]
 
 [[package]]

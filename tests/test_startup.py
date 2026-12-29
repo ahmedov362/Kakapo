@@ -28,9 +28,18 @@ class StartupTests(unittest.TestCase):
                 stub.chmod(0o700)
             env = dict(os.environ, HOME=tmp, XDG_CONFIG_HOME=str(root / "config"),
                        PATH=f"{binaries}:{os.environ['PATH']}")
-            subprocess.run(["bash", "install.sh", "--no-run"], env=env,
-                           stdin=subprocess.DEVNULL, check=True)
-            self.assertEqual(config.read_text(), "export KAKAPO_BACKEND=openrouter\n")
+            mode_file = config.with_name("install-mode")
+            launcher = root / ".local/bin/kakapo"
+            for flag, mode in (("--lite", "lite"), (None, "lite"), ("--full", "full"), (None, "full"), ("--lite", "lite")):
+                with self.subTest(flag=flag):
+                    args = ["bash", "install.sh", "--no-run"]
+                    if flag:
+                        args.append(flag)
+                    subprocess.run(args, env=env, stdin=subprocess.DEVNULL, check=True)
+                    self.assertEqual(mode_file.read_text().strip(), mode)
+                    self.assertIn(f"KAKAPO_INSTALL_MODE={mode}", launcher.read_text())
+                    self.assertEqual("--no-default-groups" in launcher.read_text(), mode == "lite")
+                    self.assertEqual(config.read_text(), "export KAKAPO_BACKEND=openrouter\n")
 
     def test_chat_recovers_and_handles_unknown_command_offline(self):
         import shutil

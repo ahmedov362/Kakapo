@@ -11,6 +11,29 @@ from pathlib import Path
 import storage
 
 PROJECT_DIR = Path(__file__).resolve().parent
+MODES = ("lite", "full")
+
+
+def is_termux() -> bool:
+    return bool(os.environ.get("TERMUX_VERSION")) or "/com.termux/" in sys.executable
+
+
+def select_mode(path: Path, requested: str | None) -> str:
+    if requested:
+        return requested
+    try:
+        saved = storage.read_text(path, root=Path("/"), private=True).strip()
+    except FileNotFoundError:
+        saved = ""
+    default = saved if saved in MODES else ("lite" if is_termux() else "full")
+    if sys.stdin.isatty() and sys.stdout.isatty():
+        labels = "Lite [1], Full 2" if default == "lite" else "Lite 1, Full [2]"
+        choice = input(f"Лёгкие таблицы или pandas? {labels}: ").strip().lower()
+        if choice:
+            if choice not in {"1", "2", *MODES}:
+                raise ValueError("Выбери 1 (Lite) или 2 (Full).")
+            return {"1": "lite", "2": "full"}.get(choice, choice)
+    return default
 
 
 def trusted_uv(path: Path) -> Path:
@@ -43,14 +66,17 @@ def secure_existing_config(path: Path) -> bool:
     return True
 
 
-def install_launcher(path: Path, uv: Path) -> None:
+def install_launcher(path: Path, uv: Path, mode: str = "full") -> None:
     storage.ensure_directory(path.parent, root=Path("/"))
+    bash = Path(sys.executable).parent / "bash" if is_termux() else Path("/bin/bash")
+    group_flag = " --no-default-groups" if mode == "lite" else ""
     with storage.private_writer(path, root=Path("/")) as handle:
         os.fchmod(handle.fileno(), 0o700)
         handle.write(
-            "#!/bin/bash\nset -euo pipefail\n"
+            f"#!{bash}\nset -euo pipefail\n"
             f"cd -- {shlex.quote(str(PROJECT_DIR))}\n"
-            f"exec {shlex.quote(str(uv))} run --locked python main.py \"$@\"\n"
+            f"export KAKAPO_INSTALL_MODE={mode}\n"
+            f"exec {shlex.quote(str(uv))} run --locked{group_flag} python main.py \"$@\"\n"
         )
 
 
@@ -58,6 +84,9 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Установка Kakapo без sudo")
     parser.add_argument("--uv", type=Path, required=True)
     parser.add_argument("--no-run", action="store_true")
+    modes = parser.add_mutually_exclusive_group()
+    for mode in MODES:
+        modes.add_argument(f"--{mode}", dest="mode", action="store_const", const=mode)
     args = parser.parse_args(argv)
     if os.geteuid() == 0:
         print("Не запускай установщик от root или через sudo.", file=sys.stderr)
@@ -68,9 +97,17 @@ def main(argv=None) -> int:
         config = Path(os.environ.get("XDG_CONFIG_HOME", str(home / ".config"))) / "kakapo/env"
         if secure_existing_config(config):
             print(f"Использую сохранённые настройки {config}")
-        subprocess.run([str(uv), "sync", "--locked"], cwd=PROJECT_DIR, check=True)
+        mode_path = config.with_name("install-mode")
+        mode = select_mode(mode_path, args.mode)
+        sync = [str(uv), "sync", "--locked"]
+        if mode == "lite":
+            sync.append("--no-default-groups")
+        subprocess.run(sync, cwd=PROJECT_DIR, check=True)
         launcher = home / ".local/bin/kakapo"
-        install_launcher(launcher, uv)
+        install_launcher(launcher, uv, mode)
+        with storage.private_writer(mode_path, root=Path("/")) as handle:
+            handle.write(mode + "\n")
+        print(f"Режим установки: {mode}. Для переключения: bash install.sh --lite или --full.")
         if str(launcher.parent) not in os.environ.get("PATH", "").split(os.pathsep):
             print(f"Для команды kakapo добавь в настройки оболочки: export PATH=\"{launcher.parent}:$PATH\"")
         print(f"Запуск: {launcher}")
@@ -78,7 +115,7 @@ def main(argv=None) -> int:
         if not args.no_run:
             return subprocess.run([str(launcher)], check=False).returncode
         return 0
-    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+    except (OSError, ValueError, EOFError, subprocess.CalledProcessError) as exc:
         print(f"Установка остановлена: {exc}", file=sys.stderr)
         return 1
 

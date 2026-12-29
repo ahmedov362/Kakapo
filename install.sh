@@ -19,8 +19,12 @@ if [[ -z "$UV_BIN" ]]; then
   exit 1
 fi
 
-# Use the system interpreter in isolated mode; do not prepend user bins to PATH.
-exec /usr/bin/python3 -I -c '
+# Use the platform interpreter in isolated mode; do not prepend user bins to PATH.
+PYTHON_BIN=/usr/bin/python3
+if [[ ! -x "$PYTHON_BIN" && ( -n "${TERMUX_VERSION:-}" || "${PREFIX:-}" == */com.termux/files/usr ) ]]; then
+  PYTHON_BIN="${PREFIX:-/data/data/com.termux/files/usr}/bin/python3"
+fi
+exec "$PYTHON_BIN" -I -c '
 import sys
 sys.path.insert(0, sys.argv.pop(1))
 from installer import main

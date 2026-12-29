@@ -10,6 +10,7 @@
 Аргумент: N — число дней (по умолчанию 28). Для всей истории используй --all-time.
 """
 import argparse
+import csv
 import io
 import json
 import os
@@ -21,7 +22,9 @@ import webbrowser
 from contextlib import redirect_stdout
 from datetime import date, timedelta
 from html import unescape
+from importlib.util import find_spec
 from pathlib import Path
+from statistics import fmean
 from urllib.parse import parse_qs, urlsplit
 
 import storage
@@ -50,17 +53,21 @@ def content_format_label(value: str) -> str:
 
 
 def run_report(metadata, argv):
-    import matplotlib
+    full = os.environ.get("KAKAPO_INSTALL_MODE") != "lite" and all(
+        find_spec(name) is not None for name in ("pandas", "matplotlib")
+    )
+    if full:
+        import matplotlib
 
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-    import pandas as pd
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+        import pandas as pd
+        from matplotlib.font_manager import FontProperties, findfont, get_font
     from google.auth.exceptions import RefreshError
     from google.auth.transport.requests import Request
     from google.oauth2.credentials import Credentials
     from google_auth_oauthlib.flow import InstalledAppFlow, WSGITimeoutError
     from googleapiclient.discovery import build
-    from matplotlib.font_manager import FontProperties, findfont, get_font
     from oauthlib.oauth2 import InvalidClientError
 
     try:
@@ -202,14 +209,53 @@ def run_report(metadata, argv):
             parser.exit(2, "Google не вернул подтверждение вовремя. Запусти /report снова и открой новую ссылку.\n")
         atomic_write_json(TOKEN, json.loads(creds.to_json()))
 
-    def save_table(frame, path):
+    def save_table(rows, path):
         with storage.private_writer(path, root=BASE_DIR) as handle:
-            frame.to_csv(handle, index=False)
+            writer = csv.DictWriter(handle, fieldnames=list(rows[0]), lineterminator="\n")
+            writer.writeheader()
+            writer.writerows(rows)
+
+    def print_table(rows, columns, *, missing=""):
+        values = [[missing if row.get(column) is None else row[column] for column in columns] for row in rows]
+        if full:
+            print(pd.DataFrame(values, columns=columns, dtype=object).to_string(index=False))
+        else:
+            output = io.StringIO()
+            writer = csv.writer(output, lineterminator="\n")
+            writer.writerow(columns)
+            writer.writerows(values)
+            print(output.getvalue().rstrip("\n"))
 
     def save_chart(path):
         with storage.private_writer(path, root=BASE_DIR, binary=True) as handle:
             plt.savefig(handle, format="png")
         metadata["charts"].append(path.name)
+
+    def finish_chart(path):
+        plt.tight_layout()
+        save_chart(path)
+        plt.close()
+        print(f"График: {path}")
+        if args.show_chart:
+            from tools import show_any_image
+
+            print(show_any_image(path))
+
+    def records(response, fallback=()):
+        columns = [column["name"] for column in response.get("columnHeaders", [])] or fallback
+        return [dict(zip(columns, row, strict=True)) for row in response.get("rows", [])]
+
+    def dated(rows, **fields):
+        return [{"startDate": start, "endDate": end, **fields, **row} for row in rows]
+
+    def chart_labels(items):
+        font_path = findfont(FontProperties(family="DejaVu Sans"))
+        supported = get_font(font_path).get_charmap()
+        labels = []
+        for title, fallback in items:
+            label = "".join(char for char in one_line(title, 200) if ord(char) in supported)
+            labels.append(one_line(label, 42) or fallback)
+        return labels, FontProperties(fname=font_path)
 
     yt = build("youtube", "v3", credentials=creds)
     analytics = build("youtubeAnalytics", "v2", credentials=creds)
@@ -258,14 +304,12 @@ def run_report(metadata, argv):
         if not rows:
             print("YouTube не вернул данные за выбранный период.")
             return
-        frame = pd.DataFrame(rows, columns=[item["name"] for item in response["columnHeaders"]])
-        frame.insert(0, "startDate", start)
-        frame.insert(1, "endDate", end)
+        table = records(response)
         path = HERE / f"{args.section}.csv"
-        save_table(frame, path)
-        print(frame.drop(columns=["startDate", "endDate"]).head(25).to_string(index=False))
-        if len(frame) > 25:
-            print(f"Показаны первые 25 строк из {len(frame)}. Все полученные строки в CSV.")
+        save_table(dated(table), path)
+        print_table(table[:25], list(table[0]))
+        if len(table) > 25:
+            print(f"Показаны первые 25 строк из {len(table)}. Все полученные строки в CSV.")
         print(f"CSV: {path}")
         return
 
@@ -276,21 +320,18 @@ def run_report(metadata, argv):
             dimensions="creatorContentType",
             metrics="views,engagedViews,estimatedMinutesWatched,averageViewDuration,averageViewPercentage",
         ).execute(num_retries=2)
-        columns = [column["name"] for column in playback.get("columnHeaders", [])]
-        formats = pd.DataFrame(playback.get("rows", []), columns=columns)
-        if formats.empty:
+        formats = records(playback)
+        if not formats:
             print("YouTube не вернул данные по форматам за этот период.")
         else:
-            formats.insert(0, "startDate", start)
-            formats.insert(1, "endDate", end)
-            for row in formats.to_dict("records"):
+            for row in formats:
                 print(
                     f"{content_format_label(row['creatorContentType'])}: просмотры {row['views']}, "
                     f"engagedViews {row['engagedViews']}, минуты {row['estimatedMinutesWatched']}, "
                     f"средний просмотр {row['averageViewDuration']} с ({row['averageViewPercentage']}%)"
                 )
             csv_path = HERE / "content_formats.csv"
-            save_table(formats, csv_path)
+            save_table(dated(formats), csv_path)
             print(f"Разбивка сохранена: {csv_path}")
         print("engagedViews и views считаются по-разному. Данные по форматам доступны с 2019 года.")
 
@@ -338,40 +379,37 @@ def run_report(metadata, argv):
             ids="channel==MINE", startDate=start, endDate=end,
             metrics="views,estimatedMinutesWatched,averageViewDuration",
             dimensions="video", sort="-views", maxResults=10).execute(num_retries=2)
-        rows = resp.get("rows", [])
-        vh = [c["name"] for c in resp.get("columnHeaders", [])]
-        if rows:
-            dfv = pd.DataFrame(rows, columns=vh)
-            ids = ",".join(dfv["video"].astype(str))
+        videos = records(resp)
+        if videos:
+            ids = ",".join(str(row["video"]) for row in videos)
             det = yt.videos().list(part="snippet,statistics", id=ids).execute(num_retries=2)
             det_map = {d["id"]: d for d in det.get("items", [])}
-            for _, r in dfv.iterrows():
+            for r in videos:
                 vid = str(r["video"])
                 d = det_map.get(vid, {})
                 title = one_line(d.get("snippet", {}).get("title", vid), 200)
                 total_views = d.get("statistics", {}).get("viewCount", "?")
                 print(f"- {title}")
                 print(f"    за период: {int(r['views'])} пр. | {int(r['estimatedMinutesWatched'])} мин | среднее {int(r['averageViewDuration'])}с | всего: {total_views} | https://youtu.be/{vid}")
-            save_table(dfv, HERE / "top_videos.csv")
+            save_table(videos, HERE / "top_videos.csv")
             print(f"Топ сохранён: {HERE / 'top_videos.csv'}")
-            font_path = findfont(FontProperties(family="DejaVu Sans"))
-            supported = get_font(font_path).get_charmap()
-            titles = []
-            for video_id in dfv["video"].astype(str):
-                title = one_line(det_map.get(video_id, {}).get("snippet", {}).get("title", video_id), 200)
-                label = "".join(char for char in title if ord(char) in supported)
-                titles.append(one_line(label, 42) or video_id)
-            plt.figure(figsize=(9, max(4, len(dfv) * 0.45)))
-            positions = range(len(titles))
-            plt.barh(positions, dfv["views"][::-1])
-            plt.yticks(positions, titles[::-1], fontproperties=FontProperties(fname=font_path), parse_math=False)
-            plt.xlabel("Просмотры")
-            plt.title(f"Топ видео: {start} .. {end}")
-            top_chart = HERE / "top_videos.png"
-            plt.tight_layout()
-            save_chart(top_chart)
-            plt.close()
-            print(f"График: {top_chart}")
+            if full:
+                video_ids = [str(row["video"]) for row in videos]
+                titles, font = chart_labels(
+                    (det_map.get(video_id, {}).get("snippet", {}).get("title", video_id), video_id)
+                    for video_id in video_ids
+                )
+                plt.figure(figsize=(9, max(4, len(videos) * 0.45)))
+                positions = range(len(titles))
+                plt.barh(positions, [row["views"] for row in reversed(videos)])
+                plt.yticks(positions, titles[::-1], fontproperties=font, parse_math=False)
+                plt.xlabel("Просмотры")
+                plt.title(f"Топ видео: {start} .. {end}")
+                plt.tight_layout()
+                top_chart = HERE / "top_videos.png"
+                save_chart(top_chart)
+                plt.close()
+                print(f"График: {top_chart}")
         else:
             print("Просмотров за период нет (или данные ещё не выгрузились, до 72ч).")
 
@@ -469,29 +507,25 @@ def run_report(metadata, argv):
             if not rows:
                 print("YouTube не вернул данных об одновременных зрителях этого стрима.")
                 return
-            frame = pd.DataFrame(rows, columns=[item["name"] for item in response["columnHeaders"]])
-            frame = frame.sort_values("livestreamPosition")
-            frame.insert(0, "startDate", start)
-            frame.insert(1, "endDate", end)
-            frame.insert(2, "video", video_id)
-            save_table(frame, HERE / "livestream.csv")
-            columns = ["averageConcurrentViewers", "peakConcurrentViewers"]
-            plt.figure(figsize=(9, 4))
-            plt.plot(frame["livestreamPosition"], frame[columns[0]], label="Среднее за позицию")
-            plt.plot(frame["livestreamPosition"], frame[columns[1]], label="Пик за позицию")
-            plt.xlabel("Позиция в эфире, мин")
-            plt.ylabel("Одновременные зрители")
-            plt.legend()
-            plt.tight_layout()
-            chart = HERE / "livestream.png"
-            save_chart(chart)
-            plt.close()
-            print(f"Пиковое число одновременных зрителей в полученных данных: {frame[columns[1]].max()}")
-            print(f"CSV: {HERE / 'livestream.csv'}")
-            print(f"График: {chart}")
-            if args.show_chart:
-                from tools import show_any_image
-                print(show_any_image(chart))
+            table = sorted(records(response), key=lambda row: row["livestreamPosition"])
+            path = HERE / "livestream.csv"
+            save_table(dated(table, video=video_id), path)
+            positions = [row["livestreamPosition"] for row in table]
+            averages = [row["averageConcurrentViewers"] for row in table]
+            peaks = [row["peakConcurrentViewers"] for row in table]
+            print(f"Пиковое число одновременных зрителей в полученных данных: {max(peaks)}")
+            print(f"Среднее по доступным позициям: {fmean(averages):.1f}")
+            print(f"CSV: {path}")
+            if full:
+                plt.figure(figsize=(9, 4))
+                plt.plot(positions, averages, label="Среднее за позицию")
+                plt.plot(positions, peaks, label="Пик за позицию")
+                plt.xlabel("Позиция в эфире, мин")
+                plt.ylabel("Одновременные зрители")
+                plt.legend()
+                finish_chart(HERE / "livestream.png")
+            else:
+                print_table(table[:25], list(table[0]))
             return
 
         retention = args.section == "retention"
@@ -515,41 +549,33 @@ def run_report(metadata, argv):
         if not rows:
             print("YouTube не вернул данные за выбранный период.")
             return
-        frame = pd.DataFrame(rows, columns=[item["name"] for item in response["columnHeaders"]])
-        frame.insert(0, "startDate", start)
-        frame.insert(1, "endDate", end)
+        table = records(response)
+        fields = [dimension, *metrics.split(",")]
         if retention:
-            frame = frame.sort_values(dimension)
-            frame.insert(2, "video", video_id)
-            progress = frame[dimension] * 100
-            plt.figure(figsize=(9, 4))
-            plt.plot(progress, frame["audienceWatchRatio"] * 100)
-            plt.xlabel("Позиция в видео, %")
-            plt.ylabel("Удержание, %")
-            plt.title(f"Удержание: {start} .. {end}")
-            plt.tight_layout()
-            chart = HERE / "retention.png"
-            save_chart(chart)
-            plt.close()
-            print(f"График: {chart}")
-            if args.show_chart:
-                from tools import show_any_image
-                print(show_any_image(chart))
-            indices = list(range(0, len(frame), max(1, len(frame) // 10)))
-            if indices[-1] != len(frame) - 1:
-                indices.append(len(frame) - 1)
-            print("Избранные точки, все точки и счётчики начала/остановки просмотра — в CSV:")
-            print(frame.iloc[indices][[dimension, *metrics.split(",")]].to_string(index=False))
+            table.sort(key=lambda row: row[dimension])
             csv_path = HERE / "retention.csv"
+            save_table(dated(table, video=video_id), csv_path)
+            if full:
+                plt.figure(figsize=(9, 4))
+                plt.plot([row[dimension] * 100 for row in table], [row["audienceWatchRatio"] * 100 for row in table])
+                plt.xlabel("Позиция в видео, %")
+                plt.ylabel("Удержание, %")
+                plt.title(f"Удержание: {start} .. {end}")
+                finish_chart(HERE / "retention.png")
+            sample = table[::max(1, len(table) // 10)]
+            if sample[-1] is not table[-1]:
+                sample.append(table[-1])
+            print("Избранные точки, все точки и счётчики начала/остановки просмотра — в CSV:")
+            print_table(sample, fields)
         else:
-            frame[dimension] = frame[dimension].map(lambda value: one_line(value, 300))
-            print(frame[[dimension, *metrics.split(",")]].to_string(index=False))
-            frame[dimension] = frame[dimension].map(
-                lambda value: "'" + value if value.startswith(("=", "+", "-", "@")) else value,
-            )
-            frame.insert(2, "trafficSourceType", args.traffic_source)
+            for row in table:
+                row[dimension] = one_line(row[dimension], 300)
+            print_table(table, fields)
+            for row in table:
+                if row[dimension].startswith(("=", "+", "-", "@")):
+                    row[dimension] = "'" + row[dimension]
             csv_path = HERE / "traffic_detail.csv"
-        save_table(frame, csv_path)
+            save_table(dated(table, trafficSourceType=args.traffic_source), csv_path)
         print(f"CSV: {csv_path}")
         return
 
@@ -587,40 +613,32 @@ def run_report(metadata, argv):
             rows = response.get("rows", [])
             by_day = {row[0]: (int(row[1]), int(row[2])) for row in rows}
             compare_days.append(by_day)
-        frame = pd.DataFrame({
-            "day_after_publish": range(1, args.days + 1),
-            "video_a_views": [compare_days[0].get(
-                (first_days[video_a] + timedelta(days=offset)).isoformat(), (0, 0),
-            )[0] for offset in range(args.days)],
-            "video_b_views": [compare_days[1].get(
-                (first_days[video_b] + timedelta(days=offset)).isoformat(), (0, 0),
-            )[0] for offset in range(args.days)],
-            "video_a_minutes": [compare_days[0].get(
-                (first_days[video_a] + timedelta(days=offset)).isoformat(), (0, 0),
-            )[1] for offset in range(args.days)],
-            "video_b_minutes": [compare_days[1].get(
-                (first_days[video_b] + timedelta(days=offset)).isoformat(), (0, 0),
-            )[1] for offset in range(args.days)],
-        })
+        table = []
+        for offset in range(args.days):
+            a_views, a_minutes = compare_days[0].get((first_days[video_a] + timedelta(days=offset)).isoformat(), (0, 0))
+            b_views, b_minutes = compare_days[1].get((first_days[video_b] + timedelta(days=offset)).isoformat(), (0, 0))
+            table.append({
+                "day_after_publish": offset + 1,
+                "video_a_views": a_views, "video_b_views": b_views,
+                "video_a_minutes": a_minutes, "video_b_minutes": b_minutes,
+            })
         names = {item["id"]: one_line(item["snippet"]["title"], 200) for item in details.get("items", [])}
-        save_table(frame, HERE / "video_comparison.csv")
+        save_table(table, HERE / "video_comparison.csv")
         for video_id, column in ((video_a, "video_a"), (video_b, "video_b")):
-            views = int(frame[f"{column}_views"].sum())
-            minutes = int(frame[f"{column}_minutes"].sum())
+            views = sum(row[f"{column}_views"] for row in table)
+            minutes = sum(row[f"{column}_minutes"] for row in table)
             print(f"{names[video_id]} — {views} просмотров, {minutes} минут просмотра")
-        chart = frame.set_index("day_after_publish")[["video_a_views", "video_b_views"]].plot(
-            figsize=(9, 5), xlabel="День после публикации", ylabel="Просмотры",
-            title="Одинаковое число первых дней после публикации",
-        )
-        chart.legend([names[video_a], names[video_b]])
-        plt.tight_layout()
-        save_chart(HERE / "video_comparison.png")
-        plt.close()
         print(f"Сравнение CSV: {HERE / 'video_comparison.csv'}")
-        print(f"График: {HERE / 'video_comparison.png'}")
-        if args.show_chart:
-            from tools import show_any_image
-            print(show_any_image(HERE / "video_comparison.png"))
+        if full:
+            chart = pd.DataFrame(table).set_index("day_after_publish")[["video_a_views", "video_b_views"]].plot(
+                figsize=(9, 5), xlabel="День после публикации", ylabel="Просмотры",
+                title="Одинаковое число первых дней после публикации",
+            )
+            labels, font = chart_labels((names[video_id], video_id) for video_id in (video_a, video_b))
+            legend = chart.legend(labels, prop=font)
+            for label in legend.get_texts():
+                label.set_parse_math(False)
+            finish_chart(HERE / "video_comparison.png")
         sys.exit(0)
 
     if args.section == "daily":
@@ -669,20 +687,15 @@ def run_report(metadata, argv):
         if not rows:
             print("API не вернул данные за период.")
         else:
-            daily = pd.DataFrame(rows, columns=["day", "views", "estimatedMinutesWatched"])
-            save_table(daily, HERE / "daily_analytics.csv")
-            daily.set_index("day")["views"].plot(
-                figsize=(9, 5), xlabel="Дата", ylabel="Просмотры", title=f"Просмотры по дням: {start} .. {end}",
-            )
-            plt.tight_layout()
-            daily_path = HERE / "daily_analytics.png"
-            save_chart(daily_path)
-            plt.close()
-            print(f"Таблица: {HERE / 'daily_analytics.csv'}")
-            print(f"График: {daily_path}")
-            if args.show_chart:
-                from tools import show_any_image
-                print(show_any_image(daily_path))
+            table = records(response, ("day", "views", "estimatedMinutesWatched"))
+            path = HERE / "daily_analytics.csv"
+            save_table(table, path)
+            print(f"Таблица: {path}")
+            if full:
+                pd.DataFrame(table).set_index("day")["views"].plot(
+                    figsize=(9, 5), xlabel="Дата", ylabel="Просмотры", title=f"Просмотры по дням: {start} .. {end}",
+                )
+                finish_chart(HERE / "daily_analytics.png")
 
     if args.section not in {"overview", "traffic"}:
         sys.exit(0)
@@ -695,15 +708,12 @@ def run_report(metadata, argv):
             metrics="views,estimatedMinutesWatched",
             dimensions="insightTrafficSourceType", sort="-views",
         ).execute(num_retries=2)
-        return pd.DataFrame(response.get("rows", []), columns=[
-            "insightTrafficSourceType", "views", "estimatedMinutesWatched",
-        ])
+        return records(response, ("insightTrafficSourceType", "views", "estimatedMinutesWatched"))
 
-
-    df = traffic_sources(start, end)
-    if not df.empty:
-        save_table(df, HERE / "traffic_sources.csv")
-        print(df.to_string(index=False))
+    current_traffic = traffic_sources(start, end)
+    if current_traffic:
+        save_table(current_traffic, HERE / "traffic_sources.csv")
+        print_table(current_traffic, list(current_traffic[0]))
     else:
         print("Нет данных по источникам за период.")
 
@@ -715,18 +725,26 @@ def run_report(metadata, argv):
         previous_start_iso, previous_end_iso = previous_start.isoformat(), previous_end.isoformat()
 
         def compare_rows(current, previous, key, metrics):
-            paired = current.merge(previous, on=key, how="outer", suffixes=("_current", "_previous"))
-            for metric in metrics:
-                paired[f"{metric}_change"] = paired[f"{metric}_current"] - paired[f"{metric}_previous"]
+            current_by_key = {row[key]: row for row in current}
+            previous_by_key = {row[key]: row for row in previous}
+            paired = []
+            for value in sorted(current_by_key.keys() | previous_by_key.keys()):
+                row = {key: value}
+                for metric in metrics:
+                    after = current_by_key.get(value, {}).get(metric)
+                    before = previous_by_key.get(value, {}).get(metric)
+                    row[f"{metric}_current"] = after
+                    row[f"{metric}_previous"] = before
+                    row[f"{metric}_change"] = None if before is None or after is None else after - before
+                paired.append(row)
             return paired
 
-        def save_comparison(frame, filename):
-            csv = frame.assign(
-                currentStart=start, currentEnd=end,
-                previousStart=previous_start_iso, previousEnd=previous_end_iso,
-            )
+        def save_comparison(rows, filename):
             path = HERE / filename
-            save_table(csv, path)
+            save_table([
+                dict(row, currentStart=start, currentEnd=end, previousStart=previous_start_iso, previousEnd=previous_end_iso)
+                for row in rows
+            ], path)
             print(f"CSV: {path}")
 
         def report_rows(first_day, last_day, metrics, dimension=None):
@@ -735,14 +753,13 @@ def run_report(metadata, argv):
                 ids="channel==MINE", startDate=first_day, endDate=last_day,
                 metrics=",".join(metrics), **options,
             ).execute(num_retries=2)
-            columns = [column["name"] for column in response.get("columnHeaders", [])]
-            expected = ([dimension] if dimension else []) + list(metrics)
-            return pd.DataFrame(response.get("rows", []), columns=columns or expected).reindex(columns=expected)
+            expected = (dimension, *metrics) if dimension else metrics
+            return records(response, expected)
 
         def display_delta(label, before, after):
-            if pd.isna(before) or pd.isna(after):
-                old = "нет данных" if pd.isna(before) else f"{before:g}"
-                new = "нет данных" if pd.isna(after) else f"{after:g}"
+            if before is None or after is None:
+                old = "нет данных" if before is None else f"{before:g}"
+                new = "нет данных" if after is None else f"{after:g}"
                 return f"{label}: было {old}, стало {new}"
             percent = f", {(after - before) / before:+.1%}" if before > 0 else ""
             return f"{label}: было {before:g}, стало {after:g} ({after - before:+g}{percent})"
@@ -752,8 +769,10 @@ def run_report(metadata, argv):
         periods = ((start, end), (previous_start_iso, previous_end_iso))
         current_totals, previous_totals = (report_rows(*period, total_metrics) for period in periods)
         for totals in (current_totals, previous_totals):
-            totals["netSubscribers"] = totals["subscribersGained"] - totals["subscribersLost"]
-            totals["scope"] = "channel"
+            for row in totals:
+                gained, lost = row.get("subscribersGained"), row.get("subscribersLost")
+                row["netSubscribers"] = None if gained is None or lost is None else gained - lost
+                row["scope"] = "channel"
 
         print("\n=== ИЗМЕНЕНИЯ ПО КАНАЛУ ===")
         labels = {
@@ -761,11 +780,11 @@ def run_report(metadata, argv):
             "estimatedMinutesWatched": "Минуты просмотра", "subscribersGained": "Подписались",
             "subscribersLost": "Отписались", "netSubscribers": "Чистый прирост подписчиков",
         }
-        if current_totals.empty and previous_totals.empty:
+        totals = compare_rows(current_totals, previous_totals, "scope", labels)
+        if not totals:
             print("API не вернул итоги ни за один период.")
         else:
-            totals = compare_rows(current_totals, previous_totals, "scope", labels)
-            row = totals.iloc[0]
+            row = totals[0]
             for metric, label in labels.items():
                 print(display_delta(label, row[f"{metric}_previous"], row[f"{metric}_current"]))
             save_comparison(totals, "channel_comparison.csv")
@@ -773,18 +792,18 @@ def run_report(metadata, argv):
         print("\n=== ИЗМЕНЕНИЯ ПО ФОРМАТАМ ===")
         format_key = "creatorContentType"
         current_formats, previous_formats = (report_rows(*period, format_metrics, format_key) for period in periods)
-        if current_formats.empty and previous_formats.empty:
+        formats = compare_rows(current_formats, previous_formats, format_key, format_metrics)
+        if not formats:
             print("API не вернул разбивку по форматам ни за один период.")
         else:
-            formats = compare_rows(current_formats, previous_formats, format_key, format_metrics)
-            for row in formats.to_dict("records"):
+            for row in formats:
                 print(content_format_label(row[format_key]))
                 for metric in format_metrics:
                     print("  " + display_delta(labels[metric], row[f"{metric}_previous"], row[f"{metric}_current"]))
             save_comparison(formats, "format_comparison.csv")
-            changes = formats.dropna(subset=["views_change"])
-            if not changes.empty:
-                biggest = changes.loc[changes["views_change"].abs().idxmax()]
+            changes = [row for row in formats if row["views_change"] is not None]
+            if changes:
+                biggest = max(changes, key=lambda row: abs(row["views_change"]))
                 if biggest["views_change"]:
                     print(
                         f"Наибольшее изменение среди форматов с данными за оба периода: "
@@ -793,45 +812,37 @@ def run_report(metadata, argv):
 
         print("\n=== СРАВНЕНИЕ ИСТОЧНИКОВ ТРАФИКА ===")
         previous = traffic_sources(previous_start_iso, previous_end_iso)
-        if df.empty and previous.empty:
+        source = "insightTrafficSourceType"
+        comparison = compare_rows(current_traffic, previous, source, ("views", "estimatedMinutesWatched"))
+        if not comparison:
             print("API не вернул источники трафика ни за один период.")
         else:
-            source = "insightTrafficSourceType"
-            comparison = compare_rows(df, previous, source, ("views", "estimatedMinutesWatched"))
-            comparison = comparison.sort_values("views_current", ascending=False)
+            comparison.sort(key=lambda row: (row["views_current"] is None, -(row["views_current"] or 0)))
             save_comparison(comparison, "traffic_comparison.csv")
-            display = comparison.rename(columns={
+            columns = {
                 source: "Источник", "views_current": "Сейчас", "views_previous": "Раньше",
                 "views_change": "Разница", "estimatedMinutesWatched_change": "Разница, мин",
-            })
-            print(display[["Источник", "Сейчас", "Раньше", "Разница", "Разница, мин"]].to_string(
-                index=False, na_rep="нет данных",
-            ))
-            comparable = comparison.dropna(subset=["views_current", "views_previous"])
-            if not comparable.empty:
-                comparable.set_index(source)[["views_current", "views_previous"]].iloc[::-1].plot.barh(
+            }
+            print_table([{label: row[key] for key, label in columns.items()} for row in comparison],
+                        list(columns.values()), missing="нет данных")
+            comparable = [row for row in comparison if row["views_current"] is not None and row["views_previous"] is not None]
+            if full and comparable:
+                pd.DataFrame(comparable).set_index(source)[["views_current", "views_previous"]].iloc[::-1].plot.barh(
                     figsize=(9, 5), xlabel="Просмотры", ylabel="", title="Источники с данными за оба периода",
                 )
                 plt.legend(["Текущий период", "Предыдущий период"])
                 chart = HERE / "traffic_comparison.png"
 
-    if chart is None and not df.empty:
-        label_translated = df["insightTrafficSourceType"].str.replace("_", " ")
+    if full and chart is None and current_traffic:
+        labels = [row["insightTrafficSourceType"].replace("_", " ") for row in reversed(current_traffic)]
         plt.figure(figsize=(9, 5))
-        plt.barh(label_translated[::-1], df["views"][::-1])
+        plt.barh(labels, [row["views"] for row in reversed(current_traffic)])
         plt.xlabel("Просмотры")
         plt.title(f"Источники трафика {start}..{end}")
         chart = HERE / "traffic_sources.png"
 
     if chart is not None:
-        plt.tight_layout()
-        save_chart(chart)
-        plt.close()
-        print(f"График: {chart}")
-        if args.show_chart:
-            from tools import show_any_image
-
-            print(show_any_image(chart))
+        finish_chart(chart)
 
 
 def main():
