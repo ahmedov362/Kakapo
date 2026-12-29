@@ -1,5 +1,7 @@
 """File operations anchored to a trusted directory, without following symlinks."""
 
+from __future__ import annotations
+
 import json
 import os
 import stat

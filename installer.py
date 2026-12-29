@@ -1,5 +1,7 @@
 """Unprivileged installation with descriptor-based config and launcher operations."""
 
+from __future__ import annotations
+
 import argparse
 import os
 import shlex

@@ -1,6 +1,6 @@
 [project]
 name = "kakapo"
-version = "2.6.1"
+version = "2.6.2"
 description = "Terminal AI agent for Linux, macOS (experimental), and Windows via WSL2 with YouTube Analytics"
 readme = "README.md"
 requires-python = ">=3.14"
