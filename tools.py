@@ -671,12 +671,22 @@ def shell(command: str) -> str:
             Path(cmd[0]).name.casefold(),
         ):
             return "Эту команду нельзя использовать!"
-        if Path(cmd[0]).name.casefold() == "git" and len(cmd) > 1:
+        executable = Path(cmd[0]).name.casefold()
+        if executable in {"git-config", "git-clean"}:
+            return "Эта команда Git заблокирована."
+        if executable in {"find", "gfind"} and any(
+            arg in {"-fprint", "-fprint0", "-fprintf", "-fls", "-ok", "-okdir"}
+            for arg in cmd[1:]
+        ):
+            return "Запись в файл и запуск команд через find заблокированы."
+        if executable == "git" and len(cmd) > 1:
             subcommand = cmd[1]
             # Accept a subcommand in the first position only. Git global
             # options can change the repository or execution configuration.
             if subcommand.startswith("-"):
                 return "Глобальные опции Git в shell заблокированы; укажи обычную подкоманду без -c/-C и перенаправления репозитория."
+            if subcommand in {"config", "clean"}:
+                return "Эта команда Git заблокирована."
             if subcommand in {"clone", "worktree", "init"}:
                 return "Эта команда Git может создавать файлы вне каталога out/ и заблокирована."
             if any(arg in {"grep", "show", "cat-file", "archive", "-p", "--patch"} for arg in cmd[1:]):

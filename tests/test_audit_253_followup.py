@@ -95,6 +95,20 @@ class ConfirmationAndEnvironmentTests(unittest.TestCase):
             confirm.assert_not_called()
             run.assert_not_called()
 
+    def test_git_mutations_and_find_file_outputs_denied_before_approval(self):
+        commands = (
+            "git config --global example.setting value", "git config --local --list",
+            "git clean -f", "git clean -fd", "git clean -fdx", "git-clean -f",
+            "git-config --list", "find . -fprint result", "find . -fprint0 result",
+            "find . -fprintf result %p", "gfind . -fls result",
+        )
+        with patch.object(tools, "confirm_command") as confirm, patch.object(tools, "run_bounded") as run:
+            for command in commands:
+                with self.subTest(command=command):
+                    self.assertIn("заблокирован", tools.shell(command))
+            confirm.assert_not_called()
+            run.assert_not_called()
+
     def test_safe_project_search_can_search_for_secret_related_words(self):
         with patch.object(tools.sys.stdin, "isatty", return_value=True), \
              patch.object(tools.sys.stdout, "isatty", return_value=True), \
