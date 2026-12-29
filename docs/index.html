@@ -23,6 +23,7 @@
     <a class="brand" href="./"><img src="kakapo_logo.jpg" width="36" height="36" alt="">Kakapo</a>
     <nav aria-label="Main navigation">
       <a href="#install">Install</a>
+      <a href="#termux">Termux</a>
       <a href="https://github.com/kakapo-agent/Kakapo">GitHub</a>
       <a class="language-link" href="ru.html" hreflang="ru" lang="ru">Русский</a>
     </nav>
@@ -44,7 +45,7 @@
         <h2 id="install-title">Install on Linux or macOS</h2>
         <a class="language-link" href="ru.html#install" hreflang="ru" lang="ru">Установка на русском</a>
       </div>
-      <p><strong>Platforms:</strong> Linux | macOS (experimental).</p>
+      <p><strong>Platforms:</strong> Linux | macOS (experimental) | <a href="#termux">Android / Termux (experimental)</a>.</p>
       <p><strong>Windows: WSL2 only.</strong> Install and run Kakapo inside Ubuntu in WSL2.</p>
       <p>Install <code>uv</code> first. Install and start Ollama separately if you plan to use it. Run the installer as your normal user. It installs the pinned Python dependencies and creates the <code>kakapo</code> command.</p>
       <div class="command">
@@ -56,6 +57,31 @@ bash install.sh</code></pre>
       <p>Use <code>bash install.sh --lite</code> for CSV reports without chart libraries, or <code>bash install.sh --full</code> for PNG charts. Run the installer with the other flag to switch later.</p>
       <p>After setup, run <code>~/.local/bin/kakapo</code> and follow the provider setup prompts if they appear. If <code>~/.local/bin</code> is on your <code>PATH</code>, you can run <code>kakapo</code>.</p>
       <a href="https://github.com/kakapo-agent/Kakapo#install-and-run">System requirements and setup options</a>
+    </section>
+    <section class="install" id="termux" aria-labelledby="termux-title">
+      <div class="section-heading">
+        <h2 id="termux-title">Android / Termux (experimental)</h2>
+        <a class="language-link" href="ru.html#termux" hreflang="ru" lang="ru">Termux на русском</a>
+      </div>
+      <p>Termux uses the same Kakapo code as desktop. No separate Android build is needed. Setup requires Python 3.14+ and uv from a Termux repository that provides them.</p>
+      <div class="command">
+        <button type="button" class="copy" data-copy="termux-command" aria-label="Copy Termux commands">Copy</button>
+        <pre><code id="termux-command">pkg install python git uv openssh
+git clone https://github.com/kakapo-agent/Kakapo.git
+cd Kakapo
+bash install.sh --lite</code></pre>
+      </div>
+      <p>Add <code>~/.local/bin</code> to PATH. In fish, use <code>fish_add_path ~/.local/bin</code>. In Bash, add <code>export PATH=&quot;$HOME/.local/bin:$PATH&quot;</code> to <code>~/.bashrc</code> and open a new session. Then run <code>kakapo</code>.</p>
+      <p><strong>Lite</strong> is the default on Termux. It provides terminal tables and CSV without pandas, matplotlib, NumPy, or PNG generation. <strong>Full</strong> adds pandas and PNG charts if the device can install the dependencies. Switch with <code>bash install.sh --lite</code> or <code>bash install.sh --full</code>.</p>
+      <p>On first launch, choose a provider and model. Groq (4) and OpenRouter (5) require an API key. If Ollama or LM Studio runs on another computer, choose an OpenAI-compatible server (6) and enter its HTTPS address, such as <code>https://models.example.org/v1</code>. Kakapo accepts plain HTTP for localhost only.</p>
+      <p><strong>Keyboard: Russian input:</strong></p>
+      <ul>
+        <li>If Gboard or the original Hacker’s Keyboard shows Russian but types Latin letters, try another keyboard. <a href="https://f-droid.org/packages/lu.knaff.alain.son_of_hacker/">Son of Hacker’s Keyboard</a> supports Russian.</li>
+        <li>In <a href="https://github.com/Julow/Unexpected-Keyboard">Unexpected Keyboard</a>, add the Russian layout in settings. If switching layouts by swiping on the spacebar is enabled, swipe down on it. For one-off input, copy text in another app and long-press the Termux screen to paste.</li>
+      </ul>
+      <p>You can type from a laptop over SSH. In Termux, run <code>passwd</code>, <code>whoami</code>, and <code>sshd -o ListenAddress=127.0.0.1</code>. With the phone connected by USB and debugging authorized, run <code>adb forward tcp:8022 tcp:8022</code> on the laptop, then <code>ssh -p 8022 USER@localhost</code> using the name printed by <code>whoami</code>. Use your terminal&#x27;s paste shortcut, usually Ctrl+Shift+V.</p>
+      <p><strong>YouTube on the phone:</strong></p>
+      <p>Copy your Desktop OAuth JSON from your computer, for example with scp over a trusted SSH connection, to <code>~/Kakapo/out/client_secret.json</code>. Run <code>chmod 600 ~/Kakapo/out/client_secret.json</code>. Keep the file out of Git and screenshots. Run <code>/report</code> and open the printed link in a browser <strong>on the same phone</strong> so Google can return to localhost. Kakapo creates <code>out/token.json</code> automatically. Lite reports stay in the terminal and CSV.</p>
     </section>
     <section class="features" aria-label="Features">
       <article><h2>Choose your model</h2><p>Connect Ollama, LM Studio, Groq, OpenRouter, or another OpenAI-compatible endpoint.</p></article>

@@ -12,6 +12,37 @@ PROJECT_ROOT = Path(__file__).resolve().parent
 DIRECTORY_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 
 
+def termux_prefix() -> Path | None:
+    """Accept an app-owned Termux prefix containing the running interpreter."""
+    if not (os.environ.get("TERMUX_VERSION") or "/com.termux/" in sys.executable):
+        return None
+    prefix = Path(os.environ.get("PREFIX", ""))
+    if not prefix.is_absolute() or ".." in prefix.parts:
+        return None
+    try:
+        canonical = prefix.resolve(strict=True)
+        if not Path(sys.executable).resolve(strict=True).is_relative_to(canonical.parent):
+            return None
+        for directory in (canonical, canonical.parent):
+            info = directory.stat()
+            if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o022:
+                return None
+    except OSError:
+        return None
+    return prefix
+
+
+def termux_storage_root(path: Path) -> Path:
+    prefix = termux_prefix()
+    if prefix:
+        # Android's system-owned ancestors may be inaccessible. Check the
+        # path below the app-owned files directory without resolving its suffix.
+        for root in (prefix.parent, prefix.resolve().parent):
+            if path != root and path.is_relative_to(root) and ".." not in path.relative_to(root).parts:
+                return root
+    return Path("/")
+
+
 @contextmanager
 def parent_directory(path: Path, *, root: Path = PROJECT_ROOT, create: bool = False):
     path, root = Path(path), Path(root)

@@ -18,11 +18,15 @@ def is_termux() -> bool:
     return bool(os.environ.get("TERMUX_VERSION")) or "/com.termux/" in sys.executable
 
 
+def _storage_root(path: Path) -> Path:
+    return storage.termux_storage_root(path) if is_termux() else Path("/")
+
+
 def select_mode(path: Path, requested: str | None) -> str:
     if requested:
         return requested
     try:
-        saved = storage.read_text(path, root=Path("/"), private=True).strip()
+        saved = storage.read_text(path, root=_storage_root(path), private=True).strip()
     except FileNotFoundError:
         saved = ""
     default = saved if saved in MODES else ("lite" if is_termux() else "full")
@@ -43,7 +47,11 @@ def trusted_uv(path: Path) -> Path:
     info = resolved.stat()
     if not stat.S_ISREG(info.st_mode) or not os.access(resolved, os.X_OK):
         raise ValueError("uv должен быть обычным исполняемым файлом.")
-    root_uid = Path("/").stat().st_uid
+    prefix = storage.termux_prefix() if is_termux() else None
+    boundary = prefix.resolve() if prefix else None
+    if boundary is not None and not resolved.is_relative_to(boundary):
+        boundary = None
+    root_uid = 0 if boundary is not None else Path("/").stat().st_uid
     for candidate in (resolved, *resolved.parents):
         metadata = candidate.stat()
         if metadata.st_uid not in {0, root_uid, os.getuid()}:
@@ -53,13 +61,16 @@ def trusted_uv(path: Path) -> Path:
                        and metadata.st_mode & stat.S_ISVTX)
         if writable and not sticky_root:
             raise PermissionError("uv или его каталог доступен другим пользователям для записи.")
+        if candidate == boundary:
+            break
     return resolved
 
 
 def secure_existing_config(path: Path) -> bool:
-    storage.ensure_directory(path.parent, root=Path("/"))
+    root = _storage_root(path)
+    storage.ensure_directory(path.parent, root=root)
     try:
-        with storage.open_reader(path, root=Path("/")) as handle:
+        with storage.open_reader(path, root=root) as handle:
             os.fchmod(handle.fileno(), 0o600)
     except FileNotFoundError:
         return False
@@ -67,10 +78,11 @@ def secure_existing_config(path: Path) -> bool:
 
 
 def install_launcher(path: Path, uv: Path, mode: str = "full") -> None:
-    storage.ensure_directory(path.parent, root=Path("/"))
+    root = _storage_root(path)
+    storage.ensure_directory(path.parent, root=root)
     bash = Path(sys.executable).parent / "bash" if is_termux() else Path("/bin/bash")
     group_flag = " --no-default-groups" if mode == "lite" else ""
-    with storage.private_writer(path, root=Path("/")) as handle:
+    with storage.private_writer(path, root=root) as handle:
         os.fchmod(handle.fileno(), 0o700)
         handle.write(
             f"#!{bash}\nset -euo pipefail\n"
@@ -105,7 +117,7 @@ def main(argv=None) -> int:
         subprocess.run(sync, cwd=PROJECT_DIR, check=True)
         launcher = home / ".local/bin/kakapo"
         install_launcher(launcher, uv, mode)
-        with storage.private_writer(mode_path, root=Path("/")) as handle:
+        with storage.private_writer(mode_path, root=_storage_root(mode_path)) as handle:
             handle.write(mode + "\n")
         print(f"Режим установки: {mode}. Для переключения: bash install.sh --lite или --full.")
         if str(launcher.parent) not in os.environ.get("PATH", "").split(os.pathsep):

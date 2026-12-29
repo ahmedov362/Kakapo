@@ -15,7 +15,7 @@ import diagnostics
 import installer
 import storage
 import tools
-from security import ollama_endpoint
+from security import load_provider_config, ollama_endpoint, save_provider_config
 
 
 class ReadPolicyTests(unittest.TestCase):
@@ -205,6 +205,37 @@ class InstallerPolicyTests(unittest.TestCase):
             root.chmod(0o770)
             with self.assertRaises(PermissionError):
                 installer.trusted_uv(binary)
+
+    def test_termux_stops_above_prefix_and_keeps_config_symlink_checks(self):
+        with tempfile.TemporaryDirectory() as directory:
+            parent = Path(directory).resolve()
+            files = parent / "files"
+            prefix = files / "usr"
+            binaries = prefix / "bin"
+            binaries.mkdir(parents=True, mode=0o700)
+            binary = binaries / "uv"
+            binary.write_text("#!/bin/sh\nexit 0\n")
+            binary.chmod(0o700)
+            home = files / "home"
+            home.mkdir(mode=0o700)
+            config = home / ".config/kakapo/env"
+            outside = parent / "outside"
+            outside.mkdir()
+            (home / "linked").symlink_to(outside, target_is_directory=True)
+            parent.chmod(0o770)
+            with (
+                patch.dict(os.environ, {"TERMUX_VERSION": "fixture", "PREFIX": str(prefix)}),
+                patch.object(installer.sys, "executable", str(binary)),
+            ):
+                self.assertEqual(installer.trusted_uv(binary), binary)
+                self.assertEqual(installer._storage_root(config), files)
+                self.assertEqual(installer._storage_root(outside / "other"), Path("/"))
+                values = {"KAKAPO_BACKEND": "ollama"}
+                save_provider_config(config, values)
+                self.assertEqual(load_provider_config(config), values)
+                with self.assertRaises(OSError):
+                    save_provider_config(home / "linked/env", values)
+            self.assertEqual(list(outside.iterdir()), [])
 
     def test_root_is_refused_before_any_subprocess(self):
         with patch.object(installer.os, "geteuid", return_value=0), patch.object(

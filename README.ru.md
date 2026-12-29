@@ -111,6 +111,34 @@ bash install.sh
 
 Если ImageMagick и `uv` уже доступны, выполни `uv sync --locked`, затем `uv run --locked python main.py` из папки проекта. При первом запуске без сохранённой конфигурации появится меню провайдеров. Для Ollama без systemd отдельно запусти `ollama serve` и загрузи модель командой `ollama pull qwen3:8b`.
 
+### Android / Termux (экспериментально)
+
+Для Termux используется тот же код Kakapo, что и на компьютере. Отдельная сборка Android не нужна. Для установки нужны доступные в репозитории Termux Python 3.14+ и uv.
+
+```bash
+pkg install python git uv openssh
+git clone https://github.com/kakapo-agent/Kakapo.git
+cd Kakapo
+bash install.sh --lite
+```
+
+Добавь `~/.local/bin` в PATH. В fish выполни `fish_add_path ~/.local/bin`, а в Bash добавь `export PATH="$HOME/.local/bin:$PATH"` в `~/.bashrc` и открой новую сессию. Затем запусти `kakapo`.
+
+**Lite** по умолчанию в Termux. Он сохраняет CSV и выводит таблицы в терминал без pandas, matplotlib, NumPy и генерации PNG. **Full** добавляет pandas и графики PNG, если зависимости доступны для устройства. Переключение: `bash install.sh --lite` или `bash install.sh --full`.
+
+При первом запуске выбери провайдера и модель. Для Groq (4) или OpenRouter (5) нужен API-ключ. Если Ollama или LM Studio запущены на другом компьютере, выбери OpenAI-совместимый сервер (6) и введи его HTTPS-адрес, например `https://models.example.org/v1`. Обычный HTTP Kakapo принимает только для localhost.
+
+#### Русский язык в Termux
+
+- Если Gboard или оригинальная Hacker’s Keyboard показывают русскую раскладку, а печатают латиницу, попробуй другую клавиатуру. [Son of Hacker’s Keyboard](https://f-droid.org/packages/lu.knaff.alain.son_of_hacker/) поддерживает русский.
+- В [Unexpected Keyboard](https://github.com/Julow/Unexpected-Keyboard) добавь русскую раскладку в настройках. Если включено переключение раскладок свайпом по пробелу, проведи по нему вниз. Для разовой вставки скопируй текст в другом приложении и выбери «Вставить» долгим нажатием в Termux.
+
+Через SSH можно печатать с ноутбука. В Termux выполни `passwd`, `whoami` и `sshd -o ListenAddress=127.0.0.1`. На ноутбуке с подключённым по USB телефоном и разрешённой отладкой запусти `adb forward tcp:8022 tcp:8022`, затем `ssh -p 8022 ИМЯ@localhost`, где `ИМЯ` — результат `whoami`. Вставляй текст сочетанием своего терминала, обычно Ctrl+Shift+V.
+
+#### YouTube на телефоне
+
+Скопируй свой Desktop OAuth JSON с компьютера, например через scp по проверенному SSH-соединению, в `~/Kakapo/out/client_secret.json`. Выполни `chmod 600 ~/Kakapo/out/client_secret.json`. Не публикуй файл и не показывай его содержимое на скриншотах. Запусти `/report` и открой выданную ссылку в браузере **на том же телефоне**, чтобы Google вернул подтверждение на localhost. Kakapo сам создаст `out/token.json`. В Lite сохраняются таблицы и CSV.
+
 ## Провайдеры и модели по умолчанию
 
 | Провайдер | Модель установщика / конфигурации по умолчанию |

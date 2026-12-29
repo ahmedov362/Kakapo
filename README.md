@@ -111,6 +111,34 @@ If `~/.local/bin` is in your `PATH`, you can run `kakapo` directly.
 
 With ImageMagick and `uv` available, run `uv sync --locked` followed by `uv run --locked python main.py` from the project directory. On a fresh configuration, Kakapo opens the provider setup menu. For Ollama without systemd, start `ollama serve` and run `ollama pull qwen3:8b` separately before launching Kakapo.
 
+### Android / Termux (experimental)
+
+Termux uses the same Kakapo code as desktop. No separate Android build is needed. Setup requires Python 3.14+ and uv from a Termux repository that provides them.
+
+```bash
+pkg install python git uv openssh
+git clone https://github.com/kakapo-agent/Kakapo.git
+cd Kakapo
+bash install.sh --lite
+```
+
+Add `~/.local/bin` to PATH. In fish, use `fish_add_path ~/.local/bin`. In Bash, add `export PATH="$HOME/.local/bin:$PATH"` to `~/.bashrc` and open a new session. Then run `kakapo`.
+
+**Lite** is the default on Termux. It provides terminal tables and CSV without pandas, matplotlib, NumPy, or PNG generation. **Full** adds pandas and PNG charts if the device can install the dependencies. Switch with `bash install.sh --lite` or `bash install.sh --full`.
+
+On first launch, choose a provider and model. Groq (4) and OpenRouter (5) require an API key. If Ollama or LM Studio runs on another computer, choose an OpenAI-compatible server (6) and enter its HTTPS address, such as `https://models.example.org/v1`. Kakapo accepts plain HTTP for localhost only.
+
+#### Russian keyboard input in Termux
+
+- If Gboard or the original Hacker’s Keyboard shows Russian but types Latin letters, try another keyboard. [Son of Hacker’s Keyboard](https://f-droid.org/packages/lu.knaff.alain.son_of_hacker/) supports Russian.
+- In [Unexpected Keyboard](https://github.com/Julow/Unexpected-Keyboard), add the Russian layout in settings. If switching layouts by swiping on the spacebar is enabled, swipe down on it. For one-off input, copy text in another app and long-press the Termux screen to paste.
+
+You can type from a laptop over SSH. In Termux, run `passwd`, `whoami`, and `sshd -o ListenAddress=127.0.0.1`. With the phone connected by USB and debugging authorized, run `adb forward tcp:8022 tcp:8022` on the laptop, then `ssh -p 8022 USER@localhost` using the name printed by `whoami`. Use your terminal's paste shortcut, usually Ctrl+Shift+V.
+
+#### YouTube on the phone
+
+Copy your Desktop OAuth JSON from your computer, for example with scp over a trusted SSH connection, to `~/Kakapo/out/client_secret.json`. Run `chmod 600 ~/Kakapo/out/client_secret.json`. Keep the file out of Git and screenshots. Run `/report` and open the printed link in a browser **on the same phone** so Google can return to localhost. Kakapo creates `out/token.json` automatically. Lite reports stay in the terminal and CSV.
+
 ## Providers and current model defaults
 
 | Provider | Model used by the installer/default configuration |
