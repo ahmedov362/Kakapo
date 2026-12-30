@@ -88,3 +88,7 @@ a:focus-visible, .copy:focus-visible { outline: 2px solid var(--accent); outline
   .top { flex-wrap: wrap; gap: .75rem; }
   .top nav { flex-wrap: wrap; gap: .75rem; }
 }
+
+.report-images { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.report-images a { min-width: 0; cursor: zoom-in; }
+@media (max-width: 600px) { .report-images { grid-template-columns: 1fr; } }
