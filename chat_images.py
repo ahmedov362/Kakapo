@@ -12,7 +12,7 @@ MAX_SNAPSHOT_BYTES = IMAGE_COUNT * (4 * ((MAX_OUTPUT + 2) // 3) + 16384)
 
 
 def image_anchor(text):
-    return sha256(text.encode("utf-8")).hexdigest()
+    return sha256(text.encode("utf-8", errors="replace")).hexdigest()
 
 
 def snapshot_path(chat_file):
@@ -31,16 +31,22 @@ def load_images(chat_file, *, root):
         images = []
         for row in rows:
             if not isinstance(row, list) or len(row) not in (3, 4):
-                return []
-            label, encoded, width, *anchor = row
-            if not isinstance(label, str) or (
-                width is not None and type(width) is not int
+                continue
+            label, encoded, width = row[:3]
+            anchor = row[3] if len(row) == 4 else None
+            if (
+                not isinstance(label, str)
+                or not isinstance(encoded, str)
+                or (width is not None and type(width) is not int)
+                or (anchor is not None and not isinstance(anchor, str))
             ):
-                return []
-            png = base64.b64decode(encoded, validate=True)
-            if len(png) > MAX_OUTPUT:
-                return []
-            images.append((label, png, width, anchor[0] if anchor else None))
+                continue
+            try:
+                png = base64.b64decode(encoded, validate=True)
+            except ValueError:
+                continue
+            if len(png) <= MAX_OUTPUT:
+                images.append((label, png, width, anchor))
         return images
     except OSError, ValueError, TypeError, RecursionError:
         return []

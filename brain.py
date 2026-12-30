@@ -267,8 +267,8 @@ def _ask_ollama(messages, allow_tools=True):
                     calls.extend(chunk.message.tool_calls or [])
             finally:
                 stream.close()
-        if parts:
-            live.update(render_answer("".join(parts)))
+            if parts:
+                live.update(render_answer("".join(parts)))
     except (ResponseError, httpx.HTTPError, ConnectionError) as exc:
         raise RuntimeError(f"Ollama ({MODEL}): {exc}") from exc
     if final is None or not final.done:
@@ -331,7 +331,8 @@ def _start_openai_stream(client, kwargs, messages):
                 if match:
                     hints.append(float(match[1]))
             if hints:
-                delay = max(1, math.ceil(max(hints)))
+                delay = max(1, min(121, max(hints)))
+                delay = math.ceil(delay)
             elif attempt >= 2:
                 raise
             if waited + delay > 120:
@@ -354,13 +355,6 @@ def _ask_openai_compatible(messages, allow_tools=True):
             "KAKAPO_MODEL и при необходимости KAKAPO_API_KEY."
         )
     key = provider_api_key(BACKEND, BASE_URL) or "lm-studio"
-    client = OpenAI(
-        base_url=BASE_URL,
-        api_key=key,
-        timeout=120.0,
-        max_retries=0,
-        http_client=DefaultHttpxClient(follow_redirects=False),
-    )
     kwargs = {
         "model": MODEL,
         "messages": messages,
@@ -376,13 +370,21 @@ def _ask_openai_compatible(messages, allow_tools=True):
 
     t0 = time.perf_counter()
     kwargs["max_tokens"] = response_token_limit()
-    stream = _start_openai_stream(client, kwargs, messages)
-
     text_parts, tc_map = [], {}
     usage = None
     finish_reason = None
 
-    with Live(console=console, refresh_per_second=15) as live:
+    with (
+        OpenAI(
+            base_url=BASE_URL,
+            api_key=key,
+            timeout=120.0,
+            max_retries=0,
+            http_client=DefaultHttpxClient(follow_redirects=False),
+        ) as client,
+        _start_openai_stream(client, kwargs, messages) as stream,
+        Live(console=console, refresh_per_second=15) as live,
+    ):
         last_render = 0.0
         for chunk in stream:
             if getattr(chunk, "usage", None):

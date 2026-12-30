@@ -27,7 +27,12 @@ from prompt_toolkit.history import DummyHistory, FileHistory
 import sessions_update
 import storage
 import tools
-from analytics_protocol import AUDIENCE_SECTIONS, MAX_RESULT_BYTES, decode_result
+from analytics_protocol import (
+    AUDIENCE_SECTIONS,
+    MAX_RESULT_BYTES,
+    AnalyticsResult,
+    decode_result,
+)
 from bounded_process import OutputLimitExceeded, run_bounded
 from chat_images import image_anchor, load_images, save_image, snapshot_path
 from oauth_config import (
@@ -326,7 +331,7 @@ def main():
                 ):
                     raise ValueError("формат истории")
                 msgs.extend(saved[-(transcript.maxlen - 1) :])
-            except ValueError, UnicodeError:
+            except ValueError, RecursionError:
                 backup = f.with_suffix(f".{uuid4().hex}.broken")
                 storage.rename_file(f, backup, root=tools.BASE_DIR)
                 print(f"Повреждённая история сохранена в {backup}. Открыт пустой чат.")
@@ -351,9 +356,33 @@ def main():
     interactive = sys.stdin.isatty() and sys.stdout.isatty()
     latest_id = latest_chat_number() if interactive else 0
     if latest_id:
-        chat_file, messages = load_chat(str(latest_id))
+        try:
+            chat_file, messages = load_chat(str(latest_id))
+        except OSError:
+            print(f"Не удалось открыть сохранённый чат #{latest_id}. Открыт новый чат.")
+            chat_file, messages = new_chat()
     else:
         chat_file, messages = new_chat()
+
+    def save_chat_messages(entries):
+        nonlocal messages
+        saved = [
+            {
+                key: entry[key]
+                for key in ("role", "content", "image_anchor")
+                if key in entry
+            }
+            for entry in [*messages[1:], *entries]
+            if entry["role"] in {"user", "assistant"} and entry.get("content")
+        ][-(transcript.maxlen - 1) :]
+        messages = [messages[0], *saved]
+        try:
+            sessions_update.atomic_write_json(chat_file, saved)
+        except (OSError, ValueError) as exc:
+            print(
+                f"Не удалось сохранить историю ({type(exc).__name__}). Чат остаётся доступен в памяти."
+            )
+
     banner = show_banner(brain.BACKEND, brain.MODEL)
 
     primary_screen = False
@@ -814,9 +843,8 @@ def main():
                                 },
                                 report,
                             )
-                            if report.metadata["charts"]:
-                                saved = [
-                                    *messages[1:],
+                            save_chat_messages(
+                                [
                                     {"role": "user", "content": q},
                                     {
                                         "role": "assistant",
@@ -824,9 +852,7 @@ def main():
                                         "image_anchor": turn_image_anchor,
                                     },
                                 ]
-                                saved = saved[-(transcript.maxlen - 1) :]
-                                sessions_update.atomic_write_json(chat_file, saved)
-                                messages = [messages[0], *saved]
+                            )
                             print(report.rstrip())
                             image_token = tools.image_display.set(
                                 display_image if session else None
@@ -1042,14 +1068,16 @@ def main():
                             if isinstance(args, str):
                                 try:
                                     args = json.loads(args)
-                                except json.JSONDecodeError as exc:
-                                    raise ValueError(
-                                        "Некорректные аргументы инструмента"
-                                    ) from exc
+                                except ValueError, RecursionError:
+                                    args = None
 
                             show_tool_call(name, args, round_num + 1)
                             if tool_fn is None:
                                 result = f"{name} неизвестен"
+                            elif not isinstance(args, dict):
+                                result = (
+                                    "Аргументы инструмента должны быть объектом JSON."
+                                )
                             else:
                                 try:
                                     image_token = tools.image_display.set(
@@ -1061,7 +1089,9 @@ def main():
                                         tools.image_display.reset(image_token)
                                 except Exception as exc:  # noqa: BLE001 — граница вызова инструмента
                                     result = f"Ошибка инструмента: {exc}"
-                            if name == "yt_analytics" and isinstance(result, str):
+                            if name == "yt_analytics" and isinstance(
+                                result, AnalyticsResult
+                            ):
                                 options = context.receive(args, result)
                                 if options is not None:
                                     selection = options
@@ -1070,7 +1100,9 @@ def main():
                                         {"role": "assistant", "content": selection}
                                     )
                                     break
-                            if name == "yt_analytics" and hasattr(result, "metadata"):
+                            if name == "yt_analytics" and isinstance(
+                                result, AnalyticsResult
+                            ):
                                 remember_analytics(
                                     {
                                         key: args[key]
@@ -1097,6 +1129,7 @@ def main():
                             if (
                                 compact_reports
                                 and name == "yt_analytics"
+                                and isinstance(result, AnalyticsResult)
                                 and args.get("report")
                                 not in {"compare", "video-compare"}
                             ):
@@ -1106,7 +1139,9 @@ def main():
                                     if line.strip()
                                 )
                                 model_text = context_excerpt(model_text, 6000)
-                            if name == "yt_analytics" and hasattr(result, "metadata"):
+                            if name == "yt_analytics" and isinstance(
+                                result, AnalyticsResult
+                            ):
                                 charts = result.metadata["charts"]
                                 paths = ", ".join(f"out/{name}" for name in charts)
                                 model_text += "\nPNG этого вызова: " + (
@@ -1124,23 +1159,7 @@ def main():
                     completed = [dict(turn[0], image_anchor=turn_image_anchor)]
                     if turn[-1]["role"] == "assistant":
                         completed.append(turn[-1])
-                    clean = [
-                        {
-                            key: message[key]
-                            for key in ("role", "content", "image_anchor")
-                            if key in message
-                        }
-                        for message in [*messages[1:], *completed]
-                        if message["role"] in {"user", "assistant"}
-                        and message.get("content")
-                    ][-(transcript.maxlen - 1) :]
-                    try:
-                        sessions_update.atomic_write_json(chat_file, clean)
-                    except Exception as exc:  # noqa: BLE001 — повреждённая/недоступная история не должна закрывать чат
-                        print(
-                            f"Не удалось сохранить историю ({type(exc).__name__}); чат остаётся доступен в памяти."
-                        )
-                    messages = [messages[0], *clean]
+                    save_chat_messages(completed)
                     try:
                         sessions_update.touch(q)
                     except (OSError, ValueError) as exc:
@@ -1165,7 +1184,10 @@ def main():
                         f"Неожиданная ошибка ({type(e).__name__}); Kakapo продолжает работать."
                     )
     finally:
-        sessions_update.end()
+        try:
+            sessions_update.end()
+        except (OSError, ValueError) as exc:
+            print(f"Не удалось завершить запись сессии: {exc}")
 
 
 if __name__ == "__main__":

@@ -72,7 +72,12 @@ def set_image_width(width: int) -> None:
 
 
 def draw_terminal_image(path, png_bytes, width=None):
-    with Image.open(io.BytesIO(png_bytes)) as pil_img:
+    from image_worker import MAX_OUTPUT, check_size
+
+    if len(png_bytes) > MAX_OUTPUT:
+        raise ValueError("Изображение превышает допустимый размер PNG.")
+    with Image.open(io.BytesIO(png_bytes), formats=["PNG"]) as pil_img:
+        check_size(*pil_img.size)
         terminal = shutil.get_terminal_size()
         requested_width = width
         if requested_width is None:

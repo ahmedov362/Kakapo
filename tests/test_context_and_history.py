@@ -1,3 +1,4 @@
+import json
 import os
 import shutil
 import subprocess
@@ -84,3 +85,62 @@ main.main()
             self.assertIn("Режим отчётов: full", result.stdout)
             self.assertIn("Чат #999 не найден", result.stdout)
             self.assertNotIn("FONT_WARNING", result.stderr)
+            saved = json.loads((root / "out/.chats/chat_1.json").read_text())
+            self.assertEqual(
+                [(entry["role"], entry["content"]) for entry in saved],
+                [("user", "/report all"), ("assistant", "REPORT_RETAINED")],
+            )
+
+    def test_bad_tool_arguments_return_a_tool_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for source in [*Path(".").glob("*.py"), Path("system_prompt.txt")]:
+                shutil.copy(source, root)
+            observe = """
+from types import SimpleNamespace
+import brain
+import main
+
+calls = 0
+
+def ask(messages, *, allow_tools):
+    global calls
+    calls += 1
+    if calls == 1:
+        tool = SimpleNamespace(
+            id="call_1", function=SimpleNamespace(name="yt_analytics", arguments=[])
+        )
+        return SimpleNamespace(
+            assistant_message={"role": "assistant", "content": "", "tool_calls": []},
+            message=SimpleNamespace(tool_calls=[tool]),
+        )
+    last = messages[-1]
+    assert last["role"] == "tool" and last["tool_call_id"] == "call_1"
+    assert "объектом JSON" in last["content"]
+    return SimpleNamespace(
+        assistant_message={"role": "assistant", "content": "RECOVERED"},
+        message=SimpleNamespace(tool_calls=None),
+    )
+
+brain.ask = ask
+main.main()
+assert calls == 2, calls
+"""
+            env = dict(
+                os.environ,
+                XDG_CONFIG_HOME=tmp,
+                KAKAPO_BACKEND="ollama",
+                KAKAPO_SETUP_REQUIRED="0",
+            )
+            subprocess.run(
+                [sys.executable, "-c", observe],
+                cwd=root,
+                env=env,
+                text=True,
+                input="Покажи аналитику\n/exit\n",
+                capture_output=True,
+                check=True,
+                timeout=15,
+            )
+            saved = json.loads((root / "out/.chats/chat_1.json").read_text())
+            self.assertEqual(saved[-1]["content"], "RECOVERED")

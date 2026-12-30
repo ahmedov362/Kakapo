@@ -362,6 +362,15 @@ def confirm_command(command: str, directory: Path, note: str = "") -> bool:
         return False
 
     safe_command = plain_text(command)
+    if safe_command != command:
+        Console().print(
+            Text(
+                "Команда содержит скрытые управляющие символы. Запуск отменён.",
+                style="yellow",
+            )
+        )
+        return False
+
     if len(safe_command) > 700:
         Console().print(
             Text(

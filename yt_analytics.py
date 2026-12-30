@@ -144,6 +144,8 @@ def run_report(metadata, argv):
         return video_labels[video_id]
 
     end_date = date.today() - timedelta(days=1)
+    if args.compare and args.section not in {"overview", "traffic"}:
+        parser.error("--compare используется с отчётом overview или traffic.")
     if args.all_time and (args.compare or args.section == "video-compare"):
         parser.error("Для сравнения укажи число дней.")
     if args.section == "video-compare" and (args.from_date or args.to_date):
@@ -168,6 +170,8 @@ def run_report(metadata, argv):
                 f"Явный диапазон ограничен {MAX_EXPLICIT_RANGE_DAYS} днями; для всей истории используй --all-time."
             )
         start_date, end_date = args.from_date, args.to_date
+    if args.compare and (end_date - start_date).days + 1 >= start_date.toordinal():
+        parser.error("Предыдущий период выходит за допустимые календарные даты.")
     if args.video_b and args.section != "video-compare":
         parser.error("--video-b используется с --section video-compare.")
     if args.section == "video-compare" and not (args.video and args.video_b):
@@ -192,6 +196,11 @@ def run_report(metadata, argv):
         raw_token = storage.read_text(TOKEN, root=BASE_DIR, private=True)
     except FileNotFoundError:
         raw_token = None
+    except UnicodeError:
+        parser.exit(
+            2,
+            "Файл OAuth-токена повреждён. Переименуй out/token.json и запусти /report.\n",
+        )
     except OSError:
         parser.exit(
             2,
@@ -203,7 +212,7 @@ def run_report(metadata, argv):
             if not isinstance(token_data, dict):
                 raise ValueError("ожидался объект JSON")
             creds = Credentials.from_authorized_user_info(token_data, SCOPES)
-        except (ValueError, KeyError, TypeError) as exc:
+        except (ValueError, KeyError, TypeError, RecursionError) as exc:
             parser.exit(
                 2,
                 f"Файл OAuth-токена повреждён. Переименуй {TOKEN} и снова запусти /report для входа. ({type(exc).__name__})\n",
@@ -244,6 +253,11 @@ def run_report(metadata, argv):
             )
         try:
             raw_client = storage.read_text(CLIENT, root=BASE_DIR, private=True)
+        except UnicodeError:
+            parser.exit(
+                2,
+                f"Некорректный out/client_secret.json: нужен JSON в UTF-8. Инструкция: {YOUTUBE_SETUP_URL}\n",
+            )
         except FileNotFoundError:
             parser.exit(
                 2,
@@ -256,7 +270,7 @@ def run_report(metadata, argv):
             )
         try:
             client_data = canonical_google_client_config(json.loads(raw_client))
-        except ValueError:
+        except ValueError, RecursionError:
             parser.exit(
                 2,
                 f"Некорректный out/client_secret.json: нужен JSON OAuth-клиента Desktop. Инструкция: {YOUTUBE_SETUP_URL}\n",

@@ -28,7 +28,7 @@ def _load_json(path: Path, default):
     try:
         value = json.loads(storage.read_text(path, root=BASE_DIR, private=True))
         return value if isinstance(value, type(default)) else default
-    except FileNotFoundError, json.JSONDecodeError:
+    except FileNotFoundError, ValueError, RecursionError:
         return default
 
 

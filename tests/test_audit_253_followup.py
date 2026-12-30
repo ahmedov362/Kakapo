@@ -57,6 +57,9 @@ class ConfirmationAndEnvironmentTests(unittest.TestCase):
             ),
         ):
             self.assertFalse(tui.confirm_command(command, Path("/tmp/project")))
+            self.assertFalse(
+                tui.confirm_command("ls '\u2066example'", Path("/tmp/project"))
+            )
 
     def test_shell_commands_do_not_inherit_api_credentials(self):
         secret = "SHELL_SECRET_MARKER_123"
@@ -277,7 +280,7 @@ class RuntimeAndSessionTests(unittest.TestCase):
             sessions = root / "out" / ".sessions"
             sessions.mkdir(parents=True)
             current, history = sessions / "current.json", sessions / "history.json"
-            current.write_text('"not-an-object"', encoding="utf-8")
+            current.write_bytes(b"\xff")
             history.write_text("42", encoding="utf-8")
             with (
                 patch.object(sessions_update, "BASE_DIR", root),
