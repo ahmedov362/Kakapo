@@ -10,7 +10,9 @@ ANSI = re.compile(
     r"|\x1b[@-Z\\-_]",
     re.DOTALL,
 )
-CONTROLS = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u206f]")
+CONTROLS = re.compile(
+    r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u206f]"
+)
 
 
 def plain_text(value) -> str:
@@ -22,6 +24,10 @@ def one_line(value, limit: int = 400) -> str:
 
 
 def safe_print(*values, **kwargs):
-    kwargs["sep"] = plain_text(kwargs.get("sep") if kwargs.get("sep") is not None else " ")
-    kwargs["end"] = plain_text(kwargs.get("end") if kwargs.get("end") is not None else "\n")
+    kwargs["sep"] = plain_text(
+        kwargs.get("sep") if kwargs.get("sep") is not None else " "
+    )
+    kwargs["end"] = plain_text(
+        kwargs.get("end") if kwargs.get("end") is not None else "\n"
+    )
     builtins.print(*(plain_text(value) for value in values), **kwargs)

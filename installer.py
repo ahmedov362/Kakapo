@@ -57,12 +57,19 @@ def trusted_uv(path: Path) -> Path:
     for candidate in (resolved, *resolved.parents):
         metadata = candidate.stat()
         if metadata.st_uid not in {0, root_uid, os.getuid()}:
-            raise PermissionError("uv или его каталог принадлежит другому пользователю.")
+            raise PermissionError(
+                "uv или его каталог принадлежит другому пользователю."
+            )
         writable = metadata.st_mode & 0o022
-        sticky_root = (stat.S_ISDIR(metadata.st_mode) and metadata.st_uid in {0, root_uid}
-                       and metadata.st_mode & stat.S_ISVTX)
+        sticky_root = (
+            stat.S_ISDIR(metadata.st_mode)
+            and metadata.st_uid in {0, root_uid}
+            and metadata.st_mode & stat.S_ISVTX
+        )
         if writable and not sticky_root:
-            raise PermissionError("uv или его каталог доступен другим пользователям для записи.")
+            raise PermissionError(
+                "uv или его каталог доступен другим пользователям для записи."
+            )
         if candidate == boundary:
             break
     return resolved
@@ -90,7 +97,7 @@ def install_launcher(path: Path, uv: Path, mode: str = "full") -> None:
             f"#!{bash}\nset -euo pipefail\n"
             f"cd -- {shlex.quote(str(PROJECT_DIR))}\n"
             f"export KAKAPO_INSTALL_MODE={mode}\n"
-            f"exec {shlex.quote(str(uv))} run --locked{group_flag} python main.py \"$@\"\n"
+            f'exec {shlex.quote(str(uv))} run --locked{group_flag} python main.py "$@"\n'
         )
 
 
@@ -108,7 +115,10 @@ def main(argv=None) -> int:
     try:
         uv = trusted_uv(args.uv)
         home = Path.home()
-        config = Path(os.environ.get("XDG_CONFIG_HOME", str(home / ".config"))) / "kakapo/env"
+        config = (
+            Path(os.environ.get("XDG_CONFIG_HOME", str(home / ".config")))
+            / "kakapo/env"
+        )
         if secure_existing_config(config):
             print(f"Использую сохранённые настройки {config}")
         mode_path = config.with_name("install-mode")
@@ -121,11 +131,17 @@ def main(argv=None) -> int:
         install_launcher(launcher, uv, mode)
         with storage.private_writer(mode_path, root=_storage_root(mode_path)) as handle:
             handle.write(mode + "\n")
-        print(f"Режим установки: {mode}. Для переключения: bash install.sh --lite или --full.")
+        print(
+            f"Режим установки: {mode}. Для переключения: bash install.sh --lite или --full."
+        )
         if str(launcher.parent) not in os.environ.get("PATH", "").split(os.pathsep):
-            print(f"Для команды kakapo добавь в настройки оболочки: export PATH=\"{launcher.parent}:$PATH\"")
+            print(
+                f'Для команды kakapo добавь в настройки оболочки: export PATH="{launcher.parent}:$PATH"'
+            )
         print(f"Запуск: {launcher}")
-        print("Ollama, модель и ImageMagick устанавливаются и запускаются отдельно. См. README.")
+        print(
+            "Ollama, модель и ImageMagick устанавливаются и запускаются отдельно. См. README."
+        )
         if not args.no_run:
             return subprocess.run([str(launcher)], check=False).returncode
         return 0

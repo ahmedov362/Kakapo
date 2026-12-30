@@ -11,6 +11,7 @@
 ID, ссылки и сведения канала сохраняются.
 Аргумент: N — число дней (по умолчанию 28). Для всей истории используй --all-time.
 """
+
 import argparse
 import csv
 import io
@@ -85,6 +86,7 @@ def run_report(metadata, argv):
     ]
 
     parser = argparse.ArgumentParser(description="Отчёт YouTube Analytics")
+
     def parse_days(value):
         try:
             return int(value)
@@ -92,20 +94,45 @@ def run_report(metadata, argv):
             raise argparse.ArgumentTypeError("укажи число дней целым числом") from exc
 
     parser.add_argument("days", nargs="?", type=parse_days, default=28, metavar="DAYS")
-    parser.add_argument("--section", choices=("overview", "channel", "top", "traffic", "daily", "video-compare", "formats", "retention", "traffic-detail", "livestream", *AUDIENCE_SECTIONS), default="overview")
+    parser.add_argument(
+        "--section",
+        choices=(
+            "overview",
+            "channel",
+            "top",
+            "traffic",
+            "daily",
+            "video-compare",
+            "formats",
+            "retention",
+            "traffic-detail",
+            "livestream",
+            *AUDIENCE_SECTIONS,
+        ),
+        default="overview",
+    )
     parser.add_argument("--from-date", type=date.fromisoformat)
     parser.add_argument("--to-date", type=date.fromisoformat)
-    parser.add_argument("--all-time", action="store_true", help="Вся история канала с даты создания")
+    parser.add_argument(
+        "--all-time", action="store_true", help="Вся история канала с даты создания"
+    )
     parser.add_argument("--check", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--video")
     parser.add_argument("--traffic-source", choices=TRAFFIC_DETAIL_SOURCES)
     parser.add_argument("--video-b", help="Второе видео для сравнения по первым дням")
     parser.add_argument("--no-browser", action="store_true", help=argparse.SUPPRESS)
-    parser.add_argument("--compare", action="store_true", help="Сравнить с предыдущим периодом")
-    parser.add_argument("--show-chart", action="store_true", help="Показать свежий график в терминале")
-    parser.add_argument("--anonymize", action="store_true",
-                        default=os.environ.get("KAKAPO_ANONYMIZE") == "1",
-                        help="Заменять названия видео на Видео 1, Видео 2 и далее")
+    parser.add_argument(
+        "--compare", action="store_true", help="Сравнить с предыдущим периодом"
+    )
+    parser.add_argument(
+        "--show-chart", action="store_true", help="Показать свежий график в терминале"
+    )
+    parser.add_argument(
+        "--anonymize",
+        action="store_true",
+        default=os.environ.get("KAKAPO_ANONYMIZE") == "1",
+        help="Заменять названия видео на Видео 1, Видео 2 и далее",
+    )
     args = parser.parse_args(argv)
     video_labels = {}
 
@@ -115,7 +142,6 @@ def run_report(metadata, argv):
         if video_id not in video_labels:
             video_labels[video_id] = f"Видео {len(video_labels) + 1}"
         return video_labels[video_id]
-
 
     end_date = date.today() - timedelta(days=1)
     if args.all_time and (args.compare or args.section == "video-compare"):
@@ -128,11 +154,19 @@ def run_report(metadata, argv):
         parser.error("Число дней должно быть не меньше 1.")
     start_date = end_date - timedelta(days=args.days - 1)
     if args.from_date or args.to_date:
-        if args.all_time or not (args.from_date and args.to_date and args.from_date <= args.to_date
-                                 and args.to_date <= end_date):
-            parser.error("Укажи корректные даты YYYY-MM-DD по вчера включительно; --all-time с датами не используется.")
+        if args.all_time or not (
+            args.from_date
+            and args.to_date
+            and args.from_date <= args.to_date
+            and args.to_date <= end_date
+        ):
+            parser.error(
+                "Укажи корректные даты YYYY-MM-DD по вчера включительно; --all-time с датами не используется."
+            )
         if (args.to_date - args.from_date).days + 1 > MAX_EXPLICIT_RANGE_DAYS:
-            parser.error(f"Явный диапазон ограничен {MAX_EXPLICIT_RANGE_DAYS} днями; для всей истории используй --all-time.")
+            parser.error(
+                f"Явный диапазон ограничен {MAX_EXPLICIT_RANGE_DAYS} днями; для всей истории используй --all-time."
+            )
         start_date, end_date = args.from_date, args.to_date
     if args.video_b and args.section != "video-compare":
         parser.error("--video-b используется с --section video-compare.")
@@ -142,7 +176,13 @@ def run_report(metadata, argv):
         parser.error("--traffic-source требуется только для отчёта traffic-detail.")
     if args.section in {"retention", "livestream"} and not args.video:
         parser.error("Для этого отчёта укажи --video.")
-    if args.video and args.section not in {"daily", "video-compare", "retention", "traffic-detail", "livestream"}:
+    if args.video and args.section not in {
+        "daily",
+        "video-compare",
+        "retention",
+        "traffic-detail",
+        "livestream",
+    }:
         parser.error("В этом отчёте нельзя указать --video.")
     period_days = (end_date - start_date).days + 1
     start, end = start_date.isoformat(), end_date.isoformat()
@@ -153,7 +193,10 @@ def run_report(metadata, argv):
     except FileNotFoundError:
         raw_token = None
     except OSError:
-        parser.exit(2, "Небезопасный файл OAuth-токена: проверь владельца и отсутствие ссылок.\n")
+        parser.exit(
+            2,
+            "Небезопасный файл OAuth-токена: проверь владельца и отсутствие ссылок.\n",
+        )
     if raw_token is not None:
         try:
             token_data = json.loads(raw_token)
@@ -161,7 +204,10 @@ def run_report(metadata, argv):
                 raise ValueError("ожидался объект JSON")
             creds = Credentials.from_authorized_user_info(token_data, SCOPES)
         except (ValueError, KeyError, TypeError) as exc:
-            parser.exit(2, f"Файл OAuth-токена повреждён. Переименуй {TOKEN} и снова запусти /report для входа. ({type(exc).__name__})\n")
+            parser.exit(
+                2,
+                f"Файл OAuth-токена повреждён. Переименуй {TOKEN} и снова запусти /report для входа. ({type(exc).__name__})\n",
+            )
     if creds and not creds.has_scopes(SCOPES):
         print("Токену не хватает прав (добавлен youtube.readonly) — откроется браузер.")
         creds = None
@@ -173,29 +219,48 @@ def run_report(metadata, argv):
             creds = None
     if not creds or not creds.valid:
         if args.no_browser:
-            parser.exit(2, f"Настрой OAuth (out/client_secret.json) и выполни /report вручную: {YOUTUBE_SETUP_URL}\n")
+            parser.exit(
+                2,
+                f"Настрой OAuth (out/client_secret.json) и выполни /report вручную: {YOUTUBE_SETUP_URL}\n",
+            )
         try:
             info = CLIENT.lstat()
         except FileNotFoundError:
-            parser.exit(2, f"Не найден out/client_secret.json. Инструкция: {YOUTUBE_SETUP_URL}\n")
+            parser.exit(
+                2,
+                f"Не найден out/client_secret.json. Инструкция: {YOUTUBE_SETUP_URL}\n",
+            )
         except OSError:
-            parser.exit(2, f"Не могу проверить out/client_secret.json. Проверь доступ к каталогу out/. Инструкция: {YOUTUBE_SETUP_URL}\n")
+            parser.exit(
+                2,
+                f"Не могу проверить out/client_secret.json. Проверь доступ к каталогу out/. Инструкция: {YOUTUBE_SETUP_URL}\n",
+            )
         if stat.S_ISREG(info.st_mode) and info.st_uid != os.getuid():
             parser.exit(
-                2, "Не могу прочитать out/client_secret.json: файл принадлежит другому пользователю.\n"
+                2,
+                "Не могу прочитать out/client_secret.json: файл принадлежит другому пользователю.\n"
                 'Из папки Kakapo: sudo chown "$(id -u):$(id -g)" out/client_secret.json\n'
                 f"Затем: chmod 600 out/client_secret.json\nИнструкция: {YOUTUBE_SETUP_URL}\n",
             )
         try:
             raw_client = storage.read_text(CLIENT, root=BASE_DIR, private=True)
         except FileNotFoundError:
-            parser.exit(2, f"Не найден out/client_secret.json. Инструкция: {YOUTUBE_SETUP_URL}\n")
+            parser.exit(
+                2,
+                f"Не найден out/client_secret.json. Инструкция: {YOUTUBE_SETUP_URL}\n",
+            )
         except OSError:
-            parser.exit(2, f"Не могу прочитать out/client_secret.json. Проверь права и убедись, что это обычный файл без ссылок. Инструкция: {YOUTUBE_SETUP_URL}\n")
+            parser.exit(
+                2,
+                f"Не могу прочитать out/client_secret.json. Проверь права и убедись, что это обычный файл без ссылок. Инструкция: {YOUTUBE_SETUP_URL}\n",
+            )
         try:
             client_data = canonical_google_client_config(json.loads(raw_client))
         except ValueError:
-            parser.exit(2, f"Некорректный out/client_secret.json: нужен JSON OAuth-клиента Desktop. Инструкция: {YOUTUBE_SETUP_URL}\n")
+            parser.exit(
+                2,
+                f"Некорректный out/client_secret.json: нужен JSON OAuth-клиента Desktop. Инструкция: {YOUTUBE_SETUP_URL}\n",
+            )
 
         class BrowserFallbackFlow(InstalledAppFlow):
             def authorization_url(self, **kwargs):
@@ -203,37 +268,61 @@ def run_report(metadata, argv):
                 print(f"{OAUTH_BROWSER_NOTICE}{url}", file=sys.stderr, flush=True)
                 try:
                     opened = webbrowser.open(url, new=1, autoraise=True)
-                except (webbrowser.Error, OSError):
+                except webbrowser.Error, OSError:
                     opened = False
                 if not opened:
-                    print(f"{OAUTH_BROWSER_NOTICE}Браузер не открылся. Открой ссылку выше вручную.",
-                          file=sys.stderr, flush=True)
+                    print(
+                        f"{OAUTH_BROWSER_NOTICE}Браузер не открылся. Открой ссылку выше вручную.",
+                        file=sys.stderr,
+                        flush=True,
+                    )
                 return url, state
 
         try:
             flow = BrowserFallbackFlow.from_client_config(client_data, SCOPES)
             creds = flow.run_local_server(
-                host="127.0.0.1", port=0, open_browser=False, authorization_prompt_message=None,
+                host="127.0.0.1",
+                port=0,
+                open_browser=False,
+                authorization_prompt_message=None,
                 timeout_seconds=150,
             )
         except InvalidClientError:
-            parser.exit(2, f"Google отклонил OAuth-клиент (invalid_client). Проверь out/client_secret.json. Инструкция: {YOUTUBE_SETUP_URL}\n")
+            parser.exit(
+                2,
+                f"Google отклонил OAuth-клиент (invalid_client). Проверь out/client_secret.json. Инструкция: {YOUTUBE_SETUP_URL}\n",
+            )
         except webbrowser.Error:
-            parser.exit(2, "Не удалось запустить браузер. Запусти /report снова и открой новую ссылку из терминала вручную.\n")
+            parser.exit(
+                2,
+                "Не удалось запустить браузер. Запусти /report снова и открой новую ссылку из терминала вручную.\n",
+            )
         except WSGITimeoutError:
-            parser.exit(2, "Google не вернул подтверждение вовремя. Запусти /report снова и открой новую ссылку.\n")
+            parser.exit(
+                2,
+                "Google не вернул подтверждение вовремя. Запусти /report снова и открой новую ссылку.\n",
+            )
         atomic_write_json(TOKEN, json.loads(creds.to_json()))
 
     def save_table(rows, path):
         with storage.private_writer(path, root=BASE_DIR) as handle:
-            writer = csv.DictWriter(handle, fieldnames=list(rows[0]), lineterminator="\n")
+            writer = csv.DictWriter(
+                handle, fieldnames=list(rows[0]), lineterminator="\n"
+            )
             writer.writeheader()
             writer.writerows(rows)
 
     def print_table(rows, columns, *, missing=""):
-        values = [[missing if row.get(column) is None else row[column] for column in columns] for row in rows]
+        values = [
+            [missing if row.get(column) is None else row[column] for column in columns]
+            for row in rows
+        ]
         if full:
-            print(pd.DataFrame(values, columns=columns, dtype=object).to_string(index=False))
+            print(
+                pd.DataFrame(values, columns=columns, dtype=object).to_string(
+                    index=False
+                )
+            )
         else:
             output = io.StringIO()
             writer = csv.writer(output, lineterminator="\n")
@@ -241,15 +330,14 @@ def run_report(metadata, argv):
             writer.writerows(values)
             print(output.getvalue().rstrip("\n"))
 
-    def save_chart(path):
-        with storage.private_writer(path, root=BASE_DIR, binary=True) as handle:
-            plt.savefig(handle, format="png")
-        metadata["charts"].append(path.name)
-
     def finish_chart(path):
-        plt.tight_layout()
-        save_chart(path)
-        plt.close()
+        try:
+            plt.tight_layout()
+            with storage.private_writer(path, root=BASE_DIR, binary=True) as handle:
+                plt.savefig(handle, format="png")
+        finally:
+            plt.close()
+        metadata["charts"].append(path.name)
         print(f"График: {display_path(path, project_root=BASE_DIR)}")
         if args.show_chart:
             from tools import show_any_image
@@ -257,8 +345,12 @@ def run_report(metadata, argv):
             print(show_any_image(path))
 
     def records(response, fallback=()):
-        columns = [column["name"] for column in response.get("columnHeaders", [])] or fallback
-        return [dict(zip(columns, row, strict=True)) for row in response.get("rows", [])]
+        columns = [
+            column["name"] for column in response.get("columnHeaders", [])
+        ] or fallback
+        return [
+            dict(zip(columns, row, strict=True)) for row in response.get("rows", [])
+        ]
 
     def dated(rows, **fields):
         return [{"startDate": start, "endDate": end, **fields, **row} for row in rows]
@@ -268,7 +360,9 @@ def run_report(metadata, argv):
         supported = get_font(font_path).get_charmap()
         labels = []
         for title, fallback in items:
-            label = "".join(char for char in one_line(title, 200) if ord(char) in supported)
+            label = "".join(
+                char for char in one_line(title, 200) if ord(char) in supported
+            )
             labels.append(one_line(label, 42) or fallback)
         return labels, FontProperties(fname=font_path)
 
@@ -276,7 +370,12 @@ def run_report(metadata, argv):
     analytics = build("youtubeAnalytics", "v2", credentials=creds)
 
     if args.all_time and not args.video:
-        channel = yt.channels().list(part="snippet", mine=True).execute(num_retries=2).get("items", [])
+        channel = (
+            yt.channels()
+            .list(part="snippet", mine=True)
+            .execute(num_retries=2)
+            .get("items", [])
+        )
         if not channel:
             parser.exit(2, "Не удалось определить дату создания канала.\n")
         created = channel[0].get("snippet", {}).get("publishedAt", "")[:10]
@@ -293,13 +392,24 @@ def run_report(metadata, argv):
     if args.section in AUDIENCE_SECTIONS:
         viewing = "views,estimatedMinutesWatched"
         specs = {
-            "subscribed": ("ПОДПИСАННЫЕ И НЕПОДПИСАННЫЕ ЗРИТЕЛИ", "subscribedStatus", viewing, {}),
+            "subscribed": (
+                "ПОДПИСАННЫЕ И НЕПОДПИСАННЫЕ ЗРИТЕЛИ",
+                "subscribedStatus",
+                viewing,
+                {},
+            ),
             "countries": ("СТРАНЫ ЗРИТЕЛЕЙ", "country", viewing, {"sort": "-views"}),
             "devices": ("УСТРОЙСТВА И ОС", "deviceType,operatingSystem", viewing, {}),
-            "demographics": ("ВОЗРАСТ И ПОЛ", "ageGroup,gender", "viewerPercentage", {}),
+            "demographics": (
+                "ВОЗРАСТ И ПОЛ",
+                "ageGroup,gender",
+                "viewerPercentage",
+                {},
+            ),
             "sharing": ("СЕРВИСЫ РЕПОСТОВ", "sharingService", "shares", {}),
             "playlists": (
-                "ТОП ПЛЕЙЛИСТОВ", "playlist",
+                "ТОП ПЛЕЙЛИСТОВ",
+                "playlist",
                 "playlistViews,playlistStarts,playlistSaves,averageTimeInPlaylist,viewsPerPlaylistStart",
                 {"sort": "-playlistViews", "maxResults": 25},
             ),
@@ -309,12 +419,25 @@ def run_report(metadata, argv):
         if args.section in {"countries", "devices", "demographics"}:
             print(PARTIAL_DATA_NOTE)
         if args.section == "demographics":
-            print("viewerPercentage — доля среди зрителей, для которых YouTube вернул демографию. Это не доля всех зрителей.")
+            print(
+                "viewerPercentage — доля среди зрителей, для которых YouTube вернул демографию. Это не доля всех зрителей."
+            )
         elif args.section == "subscribed":
-            print("Статус подписки определяется в момент просмотра. Просмотры не равны числу уникальных зрителей.")
-        response = analytics.reports().query(
-            ids="channel==MINE", startDate=start, endDate=end, dimensions=dimensions, metrics=metrics, **options,
-        ).execute(num_retries=2)
+            print(
+                "Статус подписки определяется в момент просмотра. Просмотры не равны числу уникальных зрителей."
+            )
+        response = (
+            analytics.reports()
+            .query(
+                ids="channel==MINE",
+                startDate=start,
+                endDate=end,
+                dimensions=dimensions,
+                metrics=metrics,
+                **options,
+            )
+            .execute(num_retries=2)
+        )
         rows = response.get("rows", [])
         if not rows:
             print("YouTube не вернул данные за выбранный период.")
@@ -324,17 +447,25 @@ def run_report(metadata, argv):
         save_table(dated(table), path)
         print_table(table[:25], list(table[0]))
         if len(table) > 25:
-            print(f"Показаны первые 25 строк из {len(table)}. Все полученные строки в CSV.")
+            print(
+                f"Показаны первые 25 строк из {len(table)}. Все полученные строки в CSV."
+            )
         print(f"CSV: {display_path(path, project_root=BASE_DIR)}")
         return
 
     if args.section == "formats":
         print("\n=== ПРОСМОТРЫ ПО ФОРМАТАМ ===")
-        playback = analytics.reports().query(
-            ids="channel==MINE", startDate=start, endDate=end,
-            dimensions="creatorContentType",
-            metrics="views,engagedViews,estimatedMinutesWatched,averageViewDuration,averageViewPercentage",
-        ).execute(num_retries=2)
+        playback = (
+            analytics.reports()
+            .query(
+                ids="channel==MINE",
+                startDate=start,
+                endDate=end,
+                dimensions="creatorContentType",
+                metrics="views,engagedViews,estimatedMinutesWatched,averageViewDuration,averageViewPercentage",
+            )
+            .execute(num_retries=2)
+        )
         formats = records(playback)
         if not formats:
             print("YouTube не вернул данные по форматам за этот период.")
@@ -347,19 +478,37 @@ def run_report(metadata, argv):
                 )
             csv_path = HERE / "content_formats.csv"
             save_table(dated(formats), csv_path)
-            print(f"Разбивка сохранена: {display_path(csv_path, project_root=BASE_DIR)}")
-        print("engagedViews и views считаются по-разному. Данные по форматам доступны с 2019 года.")
+            print(
+                f"Разбивка сохранена: {display_path(csv_path, project_root=BASE_DIR)}"
+            )
+        print(
+            "engagedViews и views считаются по-разному. Данные по форматам доступны с 2019 года."
+        )
 
         print("\n=== ВОВЛЕЧЕНИЕ И ПОДПИСКИ ПО КАНАЛУ ===")
-        activity = analytics.reports().query(
-            ids="channel==MINE", startDate=start, endDate=end,
-            metrics="subscribersGained,subscribersLost,likes,dislikes,comments,shares,videosAddedToPlaylists",
-        ).execute(num_retries=2)
+        activity = (
+            analytics.reports()
+            .query(
+                ids="channel==MINE",
+                startDate=start,
+                endDate=end,
+                metrics="subscribersGained,subscribersLost,likes,dislikes,comments,shares,videosAddedToPlaylists",
+            )
+            .execute(num_retries=2)
+        )
         activity_rows = activity.get("rows", [])
         if activity_rows:
-            values = dict(zip((column["name"] for column in activity["columnHeaders"]), activity_rows[0], strict=True))
+            values = dict(
+                zip(
+                    (column["name"] for column in activity["columnHeaders"]),
+                    activity_rows[0],
+                    strict=True,
+                )
+            )
             gained, lost = values["subscribersGained"], values["subscribersLost"]
-            print(f"Подписались: {gained} | Отписались: {lost} | Прирост: {gained - lost:+}")
+            print(
+                f"Подписались: {gained} | Отписались: {lost} | Прирост: {gained - lost:+}"
+            )
             print(
                 f"Лайки: {values['likes']} | Дизлайки: {values['dislikes']} | "
                 f"Комментарии: {values['comments']} | Репосты: {values['shares']} | "
@@ -371,33 +520,60 @@ def run_report(metadata, argv):
 
     if args.section in {"overview", "channel"}:
         # ============ 1. КАНАЛ ============
-        ch = yt.channels().list(part="snippet,statistics", mine=True).execute(num_retries=2)
+        ch = (
+            yt.channels()
+            .list(part="snippet,statistics", mine=True)
+            .execute(num_retries=2)
+        )
         items = ch.get("items", [])
         if items:
             it = items[0]
             sn, st = it["snippet"], it["statistics"]
             print("\n=== КАНАЛ ===")
-            print(f"Название: {'Канал' if args.anonymize else one_line(sn.get('title', ''), 200)}")
-            desc = "скрыто" if args.anonymize else one_line(sn.get("description") or "", 400)
+            print(
+                f"Название: {'Канал' if args.anonymize else one_line(sn.get('title', ''), 200)}"
+            )
+            desc = (
+                "скрыто"
+                if args.anonymize
+                else one_line(sn.get("description") or "", 400)
+            )
             print(f"Описание: {desc[:400] or '(пусто)'}")
             print(f"Создан: {(sn.get('publishedAt') or '')[:10]}")
             print(f"Канал: https://www.youtube.com/channel/{it.get('id')}")
             subs = st.get("subscriberCount")
-            print(f"Текущие счётчики за всю историю. Подписчики: {subs if subs else 'скрыты'} | Просмотры: {st.get('viewCount', '?')} | Видео: {st.get('videoCount', '?')}")
+            print(
+                f"Текущие счётчики за всю историю. Подписчики: {subs if subs else 'скрыты'} | Просмотры: {st.get('viewCount', '?')} | Видео: {st.get('videoCount', '?')}"
+            )
         else:
-            print("\nКанал не найден для этого аккаунта. Проверь Test users в OAuth consent screen.")
+            print(
+                "\nКанал не найден для этого аккаунта. Проверь Test users в OAuth consent screen."
+            )
 
     if args.section in {"overview", "top"}:
         # ============ 2. ТОП ВИДЕО ЗА ПЕРИОД ============
         print("\n=== ТОП ВИДЕО ===")
-        resp = analytics.reports().query(
-            ids="channel==MINE", startDate=start, endDate=end,
-            metrics="views,estimatedMinutesWatched,averageViewDuration",
-            dimensions="video", sort="-views", maxResults=10).execute(num_retries=2)
+        resp = (
+            analytics.reports()
+            .query(
+                ids="channel==MINE",
+                startDate=start,
+                endDate=end,
+                metrics="views,estimatedMinutesWatched,averageViewDuration",
+                dimensions="video",
+                sort="-views",
+                maxResults=10,
+            )
+            .execute(num_retries=2)
+        )
         videos = records(resp)
         if videos:
             ids = ",".join(str(row["video"]) for row in videos)
-            det = yt.videos().list(part="snippet,statistics", id=ids).execute(num_retries=2)
+            det = (
+                yt.videos()
+                .list(part="snippet,statistics", id=ids)
+                .execute(num_retries=2)
+            )
             det_map = {d["id"]: d for d in det.get("items", [])}
             for r in videos:
                 vid = str(r["video"])
@@ -405,26 +581,36 @@ def run_report(metadata, argv):
                 title = video_title(vid, d.get("snippet", {}).get("title", vid))
                 total_views = d.get("statistics", {}).get("viewCount", "?")
                 print(f"- {title}")
-                print(f"    за период: {int(r['views'])} пр. | {int(r['estimatedMinutesWatched'])} мин | среднее {int(r['averageViewDuration'])}с | всего: {total_views} | https://youtu.be/{vid}")
+                print(
+                    f"    за период: {int(r['views'])} пр. | {int(r['estimatedMinutesWatched'])} мин | среднее {int(r['averageViewDuration'])}с | всего: {total_views} | https://youtu.be/{vid}"
+                )
             save_table(videos, HERE / "top_videos.csv")
-            print(f"Топ сохранён: {display_path(HERE / 'top_videos.csv', project_root=BASE_DIR)}")
+            print(
+                f"Топ сохранён: {display_path(HERE / 'top_videos.csv', project_root=BASE_DIR)}"
+            )
             if full:
                 video_ids = [str(row["video"]) for row in videos]
                 titles, font = chart_labels(
-                    (video_title(video_id, det_map.get(video_id, {}).get("snippet", {}).get("title", video_id)), video_id)
+                    (
+                        video_title(
+                            video_id,
+                            det_map.get(video_id, {})
+                            .get("snippet", {})
+                            .get("title", video_id),
+                        ),
+                        video_id,
+                    )
                     for video_id in video_ids
                 )
                 plt.figure(figsize=(9, max(4, len(videos) * 0.45)))
                 positions = range(len(titles))
                 plt.barh(positions, [row["views"] for row in reversed(videos)])
-                plt.yticks(positions, titles[::-1], fontproperties=font, parse_math=False)
+                plt.yticks(
+                    positions, titles[::-1], fontproperties=font, parse_math=False
+                )
                 plt.xlabel("Просмотры")
                 plt.title(f"Топ видео: {start} .. {end}")
-                plt.tight_layout()
-                top_chart = HERE / "top_videos.png"
-                save_chart(top_chart)
-                plt.close()
-                print(f"График: {display_path(top_chart, project_root=BASE_DIR)}")
+                finish_chart(HERE / "top_videos.png")
         else:
             print("Просмотров за период нет (или данные ещё не выгрузились, до 72ч).")
 
@@ -441,7 +627,13 @@ def run_report(metadata, argv):
             url = urlsplit("")
         host = url.hostname
         parts = url.path.strip("/").split("/")
-        if host in {"youtube.com", "www.youtube.com", "music.youtube.com", "m.youtube.com", "youtu.be"}:
+        if host in {
+            "youtube.com",
+            "www.youtube.com",
+            "music.youtube.com",
+            "m.youtube.com",
+            "youtu.be",
+        }:
             video_id = ""
             if host == "youtu.be" and len(parts) == 1:
                 video_id = parts[0]
@@ -462,9 +654,17 @@ def run_report(metadata, argv):
             return " ".join(re.findall(r"[\w]+", value, flags=re.UNICODE))
 
         query = normalize_title(reference)
-        response = yt.search().list(
-            part="snippet", forMine=True, type="video", q=reference, maxResults=25,
-        ).execute(num_retries=2)
+        response = (
+            yt.search()
+            .list(
+                part="snippet",
+                forMine=True,
+                type="video",
+                q=reference,
+                maxResults=25,
+            )
+            .execute(num_retries=2)
+        )
         candidates = []
         for item in response.get("items", []):
             video_id = item.get("id", {}).get("videoId")
@@ -474,7 +674,9 @@ def run_report(metadata, argv):
             normalized_title = normalize_title(title)
             candidates.append((normalized_title, video_id, title))
 
-        exact = [candidate for candidate in candidates if query and candidate[0] == query]
+        exact = [
+            candidate for candidate in candidates if query and candidate[0] == query
+        ]
         if len(exact) == 1:
             _, video_id, title = exact[0]
             title = video_title(video_id, title)
@@ -482,16 +684,26 @@ def run_report(metadata, argv):
             print(f"Видео: {title} — https://youtu.be/{video_id}")
             return video_id
         if candidates:
-            print("Не выбрал ролик: точного совпадения названия нет или оно неоднозначно. Выбери ссылку:")
-            metadata["selection"] = {"field": metadata["selection_field"],
-                                     "resolved_video": metadata.get("resolved_video"),
-                                     "choices": [{"id": item[1], "title": video_title(item[1], item[2])} for item in (exact or candidates)[:8]]}
+            print(
+                "Не выбрал ролик: точного совпадения названия нет или оно неоднозначно. Выбери ссылку:"
+            )
+            metadata["selection"] = {
+                "field": metadata["selection_field"],
+                "resolved_video": metadata.get("resolved_video"),
+                "choices": [
+                    {"id": item[1], "title": video_title(item[1], item[2])}
+                    for item in (exact or candidates)[:8]
+                ],
+            }
             for index, (_, video_id, title) in enumerate((exact or candidates)[:8], 1):
-                print(f"{index}. {video_title(video_id, title)} — https://youtu.be/{video_id}")
+                print(
+                    f"{index}. {video_title(video_id, title)} — https://youtu.be/{video_id}"
+                )
         else:
-            print("На подключённом канале ничего не найдено. Уточни название или пришли ссылку.")
+            print(
+                "На подключённом канале ничего не найдено. Уточни название или пришли ссылку."
+            )
         return None
-
 
     if args.section in {"retention", "traffic-detail", "livestream"}:
         video_id = resolve_video(args.video) if args.video else None
@@ -499,7 +711,12 @@ def run_report(metadata, argv):
             return
         filters = [f"video=={video_id}"] if video_id else []
         if video_id:
-            details = yt.videos().list(part="snippet", id=video_id).execute(num_retries=2).get("items", [])
+            details = (
+                yt.videos()
+                .list(part="snippet", id=video_id)
+                .execute(num_retries=2)
+                .get("items", [])
+            )
             if not details:
                 print("YouTube не вернул данные этого видео.")
                 return
@@ -515,13 +732,23 @@ def run_report(metadata, argv):
                     return
 
         if args.section == "livestream":
-            response = analytics.reports().query(
-                ids="channel==MINE", startDate=start, endDate=end, dimensions="livestreamPosition",
-                metrics="averageConcurrentViewers,peakConcurrentViewers", filters=f"video=={video_id}",
-            ).execute(num_retries=2)
+            response = (
+                analytics.reports()
+                .query(
+                    ids="channel==MINE",
+                    startDate=start,
+                    endDate=end,
+                    dimensions="livestreamPosition",
+                    metrics="averageConcurrentViewers,peakConcurrentViewers",
+                    filters=f"video=={video_id}",
+                )
+                .execute(num_retries=2)
+            )
             rows = response.get("rows", [])
             if not rows:
-                print("YouTube не вернул данных об одновременных зрителях этого стрима.")
+                print(
+                    "YouTube не вернул данных об одновременных зрителях этого стрима."
+                )
                 return
             table = sorted(records(response), key=lambda row: row["livestreamPosition"])
             path = HERE / "livestream.csv"
@@ -529,7 +756,9 @@ def run_report(metadata, argv):
             positions = [row["livestreamPosition"] for row in table]
             averages = [row["averageConcurrentViewers"] for row in table]
             peaks = [row["peakConcurrentViewers"] for row in table]
-            print(f"Пиковое число одновременных зрителей в полученных данных: {max(peaks)}")
+            print(
+                f"Пиковое число одновременных зрителей в полученных данных: {max(peaks)}"
+            )
             print(f"Среднее по доступным позициям: {fmean(averages):.1f}")
             print(f"CSV: {display_path(path, project_root=BASE_DIR)}")
             if full:
@@ -557,10 +786,19 @@ def run_report(metadata, argv):
             filters.append(f"insightTrafficSourceType=={args.traffic_source}")
             print(f"\n=== ДЕТАЛИ ТРАФИКА: {args.traffic_source} ===")
             print(PARTIAL_DATA_NOTE)
-        response = analytics.reports().query(
-            ids="channel==MINE", startDate=start, endDate=end, dimensions=dimension,
-            metrics=metrics, filters=";".join(filters), **options,
-        ).execute(num_retries=2)
+        response = (
+            analytics.reports()
+            .query(
+                ids="channel==MINE",
+                startDate=start,
+                endDate=end,
+                dimensions=dimension,
+                metrics=metrics,
+                filters=";".join(filters),
+                **options,
+            )
+            .execute(num_retries=2)
+        )
         rows = response.get("rows", [])
         if not rows:
             print("YouTube не вернул данные за выбранный период.")
@@ -573,15 +811,20 @@ def run_report(metadata, argv):
             save_table(dated(table, video=video_id), csv_path)
             if full:
                 plt.figure(figsize=(9, 4))
-                plt.plot([row[dimension] * 100 for row in table], [row["audienceWatchRatio"] * 100 for row in table])
+                plt.plot(
+                    [row[dimension] * 100 for row in table],
+                    [row["audienceWatchRatio"] * 100 for row in table],
+                )
                 plt.xlabel("Позиция в видео, %")
                 plt.ylabel("Удержание, %")
                 plt.title(f"Удержание: {start} .. {end}")
                 finish_chart(HERE / "retention.png")
-            sample = table[::max(1, len(table) // 10)]
+            sample = table[:: max(1, len(table) // 10)]
             if sample[-1] is not table[-1]:
                 sample.append(table[-1])
-            print("Избранные точки, все точки и счётчики начала/остановки просмотра — в CSV:")
+            print(
+                "Избранные точки, все точки и счётчики начала/остановки просмотра — в CSV:"
+            )
             print_table(sample, fields)
         else:
             for row in table:
@@ -606,51 +849,87 @@ def run_report(metadata, argv):
             sys.exit(0)
         if video_a == video_b:
             parser.error("Для сравнения нужны два разных видео.")
-        details = yt.videos().list(part="snippet", id=f"{video_a},{video_b}").execute(num_retries=2)
-        published = {item["id"]: date.fromisoformat(item["snippet"]["publishedAt"][:10])
-                     for item in details.get("items", [])}
+        details = (
+            yt.videos()
+            .list(part="snippet", id=f"{video_a},{video_b}")
+            .execute(num_retries=2)
+        )
+        published = {
+            item["id"]: date.fromisoformat(item["snippet"]["publishedAt"][:10])
+            for item in details.get("items", [])
+        }
         if video_a not in published or video_b not in published:
             parser.exit(2, "Не удалось получить дату публикации обоих видео.\n")
         latest_day = date.today() - timedelta(days=1)
         first_days = {video_a: published[video_a], video_b: published[video_b]}
-        final_days = {video_id: first_day + timedelta(days=args.days - 1)
-                      for video_id, first_day in first_days.items()}
+        final_days = {
+            video_id: first_day + timedelta(days=args.days - 1)
+            for video_id, first_day in first_days.items()
+        }
         if any(final_day > latest_day for final_day in final_days.values()):
             parser.exit(2, "Оба видео ещё не набрали указанный период полных дней.\n")
         compare_days = []
         for video_id in (video_a, video_b):
             first_day, final_day = first_days[video_id], final_days[video_id]
             print(f"{video_id}: {first_day} .. {final_day}")
-            response = analytics.reports().query(
-                ids="channel==MINE", startDate=first_day.isoformat(), endDate=final_day.isoformat(),
-                metrics="views,estimatedMinutesWatched", dimensions="day",
-                filters=f"video=={video_id}", sort="day",
-            ).execute(num_retries=2)
+            response = (
+                analytics.reports()
+                .query(
+                    ids="channel==MINE",
+                    startDate=first_day.isoformat(),
+                    endDate=final_day.isoformat(),
+                    metrics="views,estimatedMinutesWatched",
+                    dimensions="day",
+                    filters=f"video=={video_id}",
+                    sort="day",
+                )
+                .execute(num_retries=2)
+            )
             rows = response.get("rows", [])
             by_day = {row[0]: (int(row[1]), int(row[2])) for row in rows}
             compare_days.append(by_day)
         table = []
         for offset in range(args.days):
-            a_views, a_minutes = compare_days[0].get((first_days[video_a] + timedelta(days=offset)).isoformat(), (0, 0))
-            b_views, b_minutes = compare_days[1].get((first_days[video_b] + timedelta(days=offset)).isoformat(), (0, 0))
-            table.append({
-                "day_after_publish": offset + 1,
-                "video_a_views": a_views, "video_b_views": b_views,
-                "video_a_minutes": a_minutes, "video_b_minutes": b_minutes,
-            })
-        names = {item["id"]: video_title(item["id"], item["snippet"]["title"]) for item in details.get("items", [])}
-        save_table(table, HERE / "video_comparison.csv")
+            a_views, a_minutes = compare_days[0].get(
+                (first_days[video_a] + timedelta(days=offset)).isoformat(), (0, 0)
+            )
+            b_views, b_minutes = compare_days[1].get(
+                (first_days[video_b] + timedelta(days=offset)).isoformat(), (0, 0)
+            )
+            table.append(
+                {
+                    "day_after_publish": offset + 1,
+                    "video_a_views": a_views,
+                    "video_b_views": b_views,
+                    "video_a_minutes": a_minutes,
+                    "video_b_minutes": b_minutes,
+                }
+            )
+        names = {
+            item["id"]: video_title(item["id"], item["snippet"]["title"])
+            for item in details.get("items", [])
+        }
+        csv_path = HERE / "video_comparison.csv"
+        save_table(table, csv_path)
         for video_id, column in ((video_a, "video_a"), (video_b, "video_b")):
             views = sum(row[f"{column}_views"] for row in table)
             minutes = sum(row[f"{column}_minutes"] for row in table)
             print(f"{names[video_id]} — {views} просмотров, {minutes} минут просмотра")
-        print(f"Сравнение CSV: {HERE / 'video_comparison.csv'}")
+        print(f"Сравнение CSV: {display_path(csv_path, project_root=BASE_DIR)}")
         if full:
-            chart = pd.DataFrame(table).set_index("day_after_publish")[["video_a_views", "video_b_views"]].plot(
-                figsize=(9, 5), xlabel="День после публикации", ylabel="Просмотры",
-                title="Одинаковое число первых дней после публикации",
+            chart = (
+                pd.DataFrame(table)
+                .set_index("day_after_publish")[["video_a_views", "video_b_views"]]
+                .plot(
+                    figsize=(9, 5),
+                    xlabel="День после публикации",
+                    ylabel="Просмотры",
+                    title="Одинаковое число первых дней после публикации",
+                )
             )
-            labels, font = chart_labels((names[video_id], video_id) for video_id in (video_a, video_b))
+            labels, font = chart_labels(
+                (names[video_id], video_id) for video_id in (video_a, video_b)
+            )
             legend = chart.legend(labels, prop=font)
             for label in legend.get_texts():
                 label.set_parse_math(False)
@@ -662,7 +941,12 @@ def run_report(metadata, argv):
         if args.video and video_id is None:
             sys.exit(0)
         if video_id:
-            details = yt.videos().list(part="snippet", id=video_id).execute(num_retries=2).get("items", [])
+            details = (
+                yt.videos()
+                .list(part="snippet", id=video_id)
+                .execute(num_retries=2)
+                .get("items", [])
+            )
             if not details:
                 print("YouTube не вернул данные этого видео.")
                 sys.exit(0)
@@ -680,19 +964,38 @@ def run_report(metadata, argv):
             print(f"Подтверждённое видео: {title} — https://youtu.be/{video_id}")
         filters = {"filters": f"video=={video_id}"} if video_id else {}
         if video_id:
-            totals = analytics.reports().query(
-                ids="channel==MINE", startDate=start, endDate=end,
-                metrics="views,estimatedMinutesWatched", **filters,
-            ).execute(num_retries=2).get("rows", [])
+            totals = (
+                analytics.reports()
+                .query(
+                    ids="channel==MINE",
+                    startDate=start,
+                    endDate=end,
+                    metrics="views,estimatedMinutesWatched",
+                    **filters,
+                )
+                .execute(num_retries=2)
+                .get("rows", [])
+            )
             if totals:
                 views, minutes = totals[0]
-                print(f"Итого за {start} .. {end}: {views} просмотров, {minutes} минут просмотра.")
+                print(
+                    f"Итого за {start} .. {end}: {views} просмотров, {minutes} минут просмотра."
+                )
             else:
                 print("API не вернул итог за период.")
-        response = analytics.reports().query(
-            ids="channel==MINE", startDate=start, endDate=end,
-            metrics="views,estimatedMinutesWatched", dimensions="day", sort="day", **filters,
-        ).execute(num_retries=2)
+        response = (
+            analytics.reports()
+            .query(
+                ids="channel==MINE",
+                startDate=start,
+                endDate=end,
+                metrics="views,estimatedMinutesWatched",
+                dimensions="day",
+                sort="day",
+                **filters,
+            )
+            .execute(num_retries=2)
+        )
         if args.check:
             print("YouTube Analytics доступен.")
             return
@@ -709,7 +1012,10 @@ def run_report(metadata, argv):
             print(f"Таблица: {display_path(path, project_root=BASE_DIR)}")
             if full:
                 pd.DataFrame(table).set_index("day")["views"].plot(
-                    figsize=(9, 5), xlabel="Дата", ylabel="Просмотры", title=f"Просмотры по дням: {start} .. {end}",
+                    figsize=(9, 5),
+                    xlabel="Дата",
+                    ylabel="Просмотры",
+                    title=f"Просмотры по дням: {start} .. {end}",
                 )
                 finish_chart(HERE / "daily_analytics.png")
 
@@ -718,13 +1024,23 @@ def run_report(metadata, argv):
 
     # ============ 3. ИСТОЧНИКИ ТРАФИКА ============
     print("\n=== ИСТОЧНИКИ ТРАФИКА ===")
+
     def traffic_sources(first_day, last_day):
-        response = analytics.reports().query(
-            ids="channel==MINE", startDate=first_day, endDate=last_day,
-            metrics="views,estimatedMinutesWatched",
-            dimensions="insightTrafficSourceType", sort="-views",
-        ).execute(num_retries=2)
-        return records(response, ("insightTrafficSourceType", "views", "estimatedMinutesWatched"))
+        response = (
+            analytics.reports()
+            .query(
+                ids="channel==MINE",
+                startDate=first_day,
+                endDate=last_day,
+                metrics="views,estimatedMinutesWatched",
+                dimensions="insightTrafficSourceType",
+                sort="-views",
+            )
+            .execute(num_retries=2)
+        )
+        return records(
+            response, ("insightTrafficSourceType", "views", "estimatedMinutesWatched")
+        )
 
     current_traffic = traffic_sources(start, end)
     if current_traffic:
@@ -738,7 +1054,10 @@ def run_report(metadata, argv):
         previous_end = start_date - timedelta(days=1)
         previous_start = previous_end - timedelta(days=period_days - 1)
         print(f"\n=== СРАВНЕНИЕ С {previous_start} .. {previous_end} ===")
-        previous_start_iso, previous_end_iso = previous_start.isoformat(), previous_end.isoformat()
+        previous_start_iso, previous_end_iso = (
+            previous_start.isoformat(),
+            previous_end.isoformat(),
+        )
 
         def compare_rows(current, previous, key, metrics):
             current_by_key = {row[key]: row for row in current}
@@ -751,24 +1070,42 @@ def run_report(metadata, argv):
                     before = previous_by_key.get(value, {}).get(metric)
                     row[f"{metric}_current"] = after
                     row[f"{metric}_previous"] = before
-                    row[f"{metric}_change"] = None if before is None or after is None else after - before
+                    row[f"{metric}_change"] = (
+                        None if before is None or after is None else after - before
+                    )
                 paired.append(row)
             return paired
 
         def save_comparison(rows, filename):
             path = HERE / filename
-            save_table([
-                dict(row, currentStart=start, currentEnd=end, previousStart=previous_start_iso, previousEnd=previous_end_iso)
-                for row in rows
-            ], path)
+            save_table(
+                [
+                    dict(
+                        row,
+                        currentStart=start,
+                        currentEnd=end,
+                        previousStart=previous_start_iso,
+                        previousEnd=previous_end_iso,
+                    )
+                    for row in rows
+                ],
+                path,
+            )
             print(f"CSV: {display_path(path, project_root=BASE_DIR)}")
 
         def report_rows(first_day, last_day, metrics, dimension=None):
             options = {"dimensions": dimension} if dimension else {}
-            response = analytics.reports().query(
-                ids="channel==MINE", startDate=first_day, endDate=last_day,
-                metrics=",".join(metrics), **options,
-            ).execute(num_retries=2)
+            response = (
+                analytics.reports()
+                .query(
+                    ids="channel==MINE",
+                    startDate=first_day,
+                    endDate=last_day,
+                    metrics=",".join(metrics),
+                    **options,
+                )
+                .execute(num_retries=2)
+            )
             expected = (dimension, *metrics) if dimension else metrics
             return records(response, expected)
 
@@ -783,18 +1120,25 @@ def run_report(metadata, argv):
         format_metrics = ("views", "engagedViews", "estimatedMinutesWatched")
         total_metrics = (*format_metrics, "subscribersGained", "subscribersLost")
         periods = ((start, end), (previous_start_iso, previous_end_iso))
-        current_totals, previous_totals = (report_rows(*period, total_metrics) for period in periods)
+        current_totals, previous_totals = (
+            report_rows(*period, total_metrics) for period in periods
+        )
         for totals in (current_totals, previous_totals):
             for row in totals:
                 gained, lost = row.get("subscribersGained"), row.get("subscribersLost")
-                row["netSubscribers"] = None if gained is None or lost is None else gained - lost
+                row["netSubscribers"] = (
+                    None if gained is None or lost is None else gained - lost
+                )
                 row["scope"] = "channel"
 
         print("\n=== ИЗМЕНЕНИЯ ПО КАНАЛУ ===")
         labels = {
-            "views": "Просмотры", "engagedViews": "Engaged views",
-            "estimatedMinutesWatched": "Минуты просмотра", "subscribersGained": "Подписались",
-            "subscribersLost": "Отписались", "netSubscribers": "Чистый прирост подписчиков",
+            "views": "Просмотры",
+            "engagedViews": "Engaged views",
+            "estimatedMinutesWatched": "Минуты просмотра",
+            "subscribersGained": "Подписались",
+            "subscribersLost": "Отписались",
+            "netSubscribers": "Чистый прирост подписчиков",
         }
         totals = compare_rows(current_totals, previous_totals, "scope", labels)
         if not totals:
@@ -802,20 +1146,69 @@ def run_report(metadata, argv):
         else:
             row = totals[0]
             for metric, label in labels.items():
-                print(display_delta(label, row[f"{metric}_previous"], row[f"{metric}_current"]))
+                print(
+                    display_delta(
+                        label, row[f"{metric}_previous"], row[f"{metric}_current"]
+                    )
+                )
             save_comparison(totals, "channel_comparison.csv")
+            chart_metrics = [
+                metric
+                for metric in ("views", "estimatedMinutesWatched", "netSubscribers")
+                if row[f"{metric}_previous"] is not None
+                and row[f"{metric}_current"] is not None
+            ]
+            if full and chart_metrics:
+                figure, axes = plt.subplots(
+                    1,
+                    len(chart_metrics),
+                    squeeze=False,
+                    figsize=(3.6 * len(chart_metrics), 3.2),
+                )
+                figure.suptitle(
+                    f"Раньше: {previous_start_iso} — {previous_end_iso}\n"
+                    f"Сейчас: {start} — {end}"
+                )
+                for axis, metric in zip(axes.flat, chart_metrics, strict=True):
+                    before = row[f"{metric}_previous"]
+                    after = row[f"{metric}_current"]
+                    delta = after - before
+                    bars = axis.bar(
+                        ["Раньше", "Сейчас"],
+                        [before, after],
+                        color=["#64748b", "#2563eb"],
+                    )
+                    axis.bar_label(bars, fmt="%g", padding=3)
+                    axis.set_title(f"{labels[metric]} · {delta:+g}")
+                    axis.margins(y=0.2)
+                finish_chart(HERE / "channel_comparison.png")
+            elif full:
+                print(
+                    "График итогов канала не построен: нет сопоставимых метрик за оба периода."
+                )
 
         print("\n=== ИЗМЕНЕНИЯ ПО ФОРМАТАМ ===")
         format_key = "creatorContentType"
-        current_formats, previous_formats = (report_rows(*period, format_metrics, format_key) for period in periods)
-        formats = compare_rows(current_formats, previous_formats, format_key, format_metrics)
+        current_formats, previous_formats = (
+            report_rows(*period, format_metrics, format_key) for period in periods
+        )
+        formats = compare_rows(
+            current_formats, previous_formats, format_key, format_metrics
+        )
         if not formats:
             print("API не вернул разбивку по форматам ни за один период.")
         else:
             for row in formats:
                 print(content_format_label(row[format_key]))
                 for metric in format_metrics:
-                    print("  " + display_delta(labels[metric], row[f"{metric}_previous"], row[f"{metric}_current"]))
+                    print(
+                        "  "
+                        + display_delta(
+                            labels[metric],
+                            row[f"{metric}_previous"],
+                            row[f"{metric}_current"],
+                        )
+                    )
             save_comparison(formats, "format_comparison.csv")
             changes = [row for row in formats if row["views_change"] is not None]
             if changes:
@@ -829,28 +1222,88 @@ def run_report(metadata, argv):
         print("\n=== СРАВНЕНИЕ ИСТОЧНИКОВ ТРАФИКА ===")
         previous = traffic_sources(previous_start_iso, previous_end_iso)
         source = "insightTrafficSourceType"
-        comparison = compare_rows(current_traffic, previous, source, ("views", "estimatedMinutesWatched"))
+        comparison = compare_rows(
+            current_traffic, previous, source, ("views", "estimatedMinutesWatched")
+        )
         if not comparison:
             print("API не вернул источники трафика ни за один период.")
         else:
-            comparison.sort(key=lambda row: (row["views_current"] is None, -(row["views_current"] or 0)))
+            comparison.sort(
+                key=lambda row: (
+                    row["views_current"] is None,
+                    -(row["views_current"] or 0),
+                )
+            )
             save_comparison(comparison, "traffic_comparison.csv")
             columns = {
-                source: "Источник", "views_current": "Сейчас", "views_previous": "Раньше",
-                "views_change": "Разница", "estimatedMinutesWatched_change": "Разница, мин",
+                source: "Источник",
+                "views_current": "Сейчас",
+                "views_previous": "Раньше",
+                "views_change": "Разница",
+                "estimatedMinutesWatched_change": "Разница, мин",
             }
-            print_table([{label: row[key] for key, label in columns.items()} for row in comparison],
-                        list(columns.values()), missing="нет данных")
-            comparable = [row for row in comparison if row["views_current"] is not None and row["views_previous"] is not None]
+            print_table(
+                [
+                    {label: row[key] for key, label in columns.items()}
+                    for row in comparison
+                ],
+                list(columns.values()),
+                missing="нет данных",
+            )
+            comparable = [
+                row
+                for row in comparison
+                if row["views_current"] is not None
+                and row["views_previous"] is not None
+            ]
+            if comparable:
+                rising = max(comparable, key=lambda row: row["views_change"])
+                falling = min(comparable, key=lambda row: row["views_change"])
+                if rising["views_change"] > 0:
+                    print(
+                        f"Наибольший рост среди сопоставимых источников: "
+                        f"{rising[source]} ({rising['views_change']:+g} просмотров)."
+                    )
+                if falling["views_change"] < 0:
+                    print(
+                        f"Наибольшее снижение среди сопоставимых источников: "
+                        f"{falling[source]} ({falling['views_change']:+g} просмотров)."
+                    )
             if full and comparable:
-                pd.DataFrame(comparable).set_index(source)[["views_current", "views_previous"]].iloc[::-1].plot.barh(
-                    figsize=(9, 5), xlabel="Просмотры", ylabel="", title="Источники с данными за оба периода",
+                axis = (
+                    pd.DataFrame(comparable)
+                    .set_index(source)[["views_previous", "views_current"]]
+                    .iloc[::-1]
+                    .plot.barh(
+                        figsize=(9, max(4, 0.48 * len(comparable) + 2)),
+                        xlabel="Просмотры",
+                        ylabel="",
+                        title="Просмотры по источникам",
+                        color=["#64748b", "#2563eb"],
+                    )
                 )
-                plt.legend(["Текущий период", "Предыдущий период"])
+                axis.legend(["Раньше", "Сейчас"])
+                for bars in axis.containers:
+                    axis.bar_label(bars, fmt="%g", padding=3)
+                axis.margins(x=0.12)
                 chart = HERE / "traffic_comparison.png"
 
+    if args.compare and chart is None:
+        if not full:
+            print("График сравнения не построен: режим Lite выводит таблицы и CSV.")
+        else:
+            print(
+                "График сравнения источников не построен: YouTube не вернул просмотры "
+                "ни для одного общего источника за оба периода."
+            )
+            if current_traffic:
+                print("Ниже график источников только за текущий период.")
+
     if full and chart is None and current_traffic:
-        labels = [row["insightTrafficSourceType"].replace("_", " ") for row in reversed(current_traffic)]
+        labels = [
+            row["insightTrafficSourceType"].replace("_", " ")
+            for row in reversed(current_traffic)
+        ]
         plt.figure(figsize=(9, 5))
         plt.barh(labels, [row["views"] for row in reversed(current_traffic)])
         plt.xlabel("Просмотры")
@@ -864,7 +1317,13 @@ def run_report(metadata, argv):
 def main():
     machine = "--json" in sys.argv[1:]
     argv = [arg for arg in sys.argv[1:] if arg != "--json"]
-    metadata = {"schema": 1, "charts": [], "videos": [], "selection": None, "selection_field": "video_id"}
+    metadata = {
+        "schema": 1,
+        "charts": [],
+        "videos": [],
+        "selection": None,
+        "selection_field": "video_id",
+    }
     if not machine:
         return run_report(metadata, argv)
     with io.StringIO() as output:
@@ -885,5 +1344,9 @@ if __name__ == "__main__":
         main()
     except HttpError as exc:
         reason = exc.error_details
-        code = reason[0].get("reason", "") if isinstance(reason, list) and reason and isinstance(reason[0], dict) else ""
+        code = (
+            reason[0].get("reason", "")
+            if isinstance(reason, list) and reason and isinstance(reason[0], dict)
+            else ""
+        )
         sys.exit(f"YouTube API HTTP {exc.resp.status} {code}")

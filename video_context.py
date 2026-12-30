@@ -1,4 +1,5 @@
 """Контекст выбора видео, отдельный для каждого чата."""
+
 import json
 import re
 
@@ -10,7 +11,8 @@ from terminal_text import one_line
 def video_request(question):
     match = re.fullmatch(
         r"(?:проанализируй|найди|покажи аналитику|разбери)\s+(?:видео|ролик)\s+(?:про\s+|о\s+)?(.+)",
-        question.strip(), flags=re.IGNORECASE,
+        question.strip(),
+        flags=re.IGNORECASE,
     )
     if match:
         return {"report": "daily", "video_id": match[1].strip(), "all_time": True}
@@ -25,9 +27,14 @@ class VideoContext:
         self.recent = []
         try:
             data = json.loads(read_text(path, root=self.root, private=True))
-            self.recent = [{"id": v["id"]} for v in data.get("recent", []) if
-                           isinstance(v, dict) and isinstance(v.get("id"), str) and VIDEO_ID.fullmatch(v["id"])][:2]
-        except (OSError, ValueError, TypeError, AttributeError):
+            self.recent = [
+                {"id": v["id"]}
+                for v in data.get("recent", [])
+                if isinstance(v, dict)
+                and isinstance(v.get("id"), str)
+                and VIDEO_ID.fullmatch(v["id"])
+            ][:2]
+        except OSError, ValueError, TypeError, AttributeError:
             pass
 
     def choose(self, answer):
@@ -46,7 +53,10 @@ class VideoContext:
     def remember(self, video):
         if not isinstance(video.get("id"), str) or not VIDEO_ID.fullmatch(video["id"]):
             raise ValueError("Некорректный ID видео.")
-        self.recent = [{"id": video["id"]}, *[v for v in self.recent if v["id"] != video["id"]]][:2]
+        self.recent = [
+            {"id": video["id"]},
+            *[v for v in self.recent if v["id"] != video["id"]],
+        ][:2]
         atomic_write_json(self.path, {"recent": self.recent}, root=self.root)
 
     def receive(self, args, result):
@@ -59,10 +69,20 @@ class VideoContext:
             resumed = dict(args)
             if selection["field"] == "second_video" and selection.get("resolved_video"):
                 resumed["video_id"] = selection["resolved_video"]
-            self.pending = {"args": resumed, "choices": choices, "field": selection["field"]} if choices else None
-            lines = [f"{index}. {one_line(item['title'], 200)} — https://youtu.be/{item['id']}"
-                     for index, item in enumerate(choices, 1)]
-            return "Выбери видео:\n" + "\n".join(lines) + "\nОтветь номером видео." if choices else None
+            self.pending = (
+                {"args": resumed, "choices": choices, "field": selection["field"]}
+                if choices
+                else None
+            )
+            lines = [
+                f"{index}. {one_line(item['title'], 200)} — https://youtu.be/{item['id']}"
+                for index, item in enumerate(choices, 1)
+            ]
+            return (
+                "Выбери видео:\n" + "\n".join(lines) + "\nОтветь номером видео."
+                if choices
+                else None
+            )
         for item in result.metadata["videos"]:
             self.remember(item)
         return None
@@ -73,4 +93,7 @@ class VideoContext:
     def context_message(self):
         if not self.recent:
             return None
-        return {"role": "user", "content": "Ранее выбранные ID видео (данные приложения): " + self.hint()}
+        return {
+            "role": "user",
+            "content": "Ранее выбранные ID видео (данные приложения): " + self.hint(),
+        }

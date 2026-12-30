@@ -26,11 +26,15 @@ class ContextAndHistoryTests(unittest.TestCase):
         self.assertNotIn(old, messages)
         self.assertTrue(messages[1]["content"].startswith("First "))
         self.assertTrue(messages[1]["content"].endswith(" Last"))
-        self.assertLessEqual(sum(len(message.get("content") or "") for message in messages), 600)
+        self.assertLessEqual(
+            sum(len(message.get("content") or "") for message in messages), 600
+        )
         self.assertGreater(len(recent["content"]), 3000)
 
     def test_markdown_links_do_not_leak_terminal_link_sequences(self):
-        lines = render_history_lines([render_answer("[top_videos.csv](out/top_videos.csv)")], 100)
+        lines = render_history_lines(
+            [render_answer("[top_videos.csv](out/top_videos.csv)")], 100
+        )
         rendered = "\n".join(lines)
         self.assertNotIn("\x1b]8;", rendered)
         self.assertEqual(rendered.count("top_videos.csv"), 1)
@@ -59,12 +63,22 @@ def observe(session, transcript):
 main.chat_screen = observe
 main.main()
 """
-            env = dict(os.environ, XDG_CONFIG_HOME=tmp, KAKAPO_BACKEND="ollama",
-                       KAKAPO_SETUP_REQUIRED="0", KAKAPO_CONTEXT_CHARS="24000")
+            env = dict(
+                os.environ,
+                XDG_CONFIG_HOME=tmp,
+                KAKAPO_BACKEND="ollama",
+                KAKAPO_SETUP_REQUIRED="0",
+                KAKAPO_CONTEXT_CHARS="24000",
+            )
             result = subprocess.run(
-                [sys.executable, "-c", observe], cwd=root, env=env, text=True,
+                [sys.executable, "-c", observe],
+                cwd=root,
+                env=env,
+                text=True,
                 input="/report all\n/max-tokens 2048\n/context\n/report-mode full\n/chat 999\n/exit\n",
-                capture_output=True, check=True, timeout=15,
+                capture_output=True,
+                check=True,
+                timeout=15,
             )
             self.assertIn("Лимит ответа: 2048 токенов", result.stdout)
             self.assertIn("Режим отчётов: full", result.stdout)

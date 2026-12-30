@@ -21,8 +21,10 @@ def download_directories() -> tuple[Path, ...]:
     home = Path.home()
     config_home = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
     try:
-        entries = (config_home / "user-dirs.dirs").read_text(encoding="utf-8").splitlines()
-    except (OSError, UnicodeError):
+        entries = (
+            (config_home / "user-dirs.dirs").read_text(encoding="utf-8").splitlines()
+        )
+    except OSError, UnicodeError:
         entries = []
     for entry in entries:
         key, _, value = entry.partition("=")
@@ -44,7 +46,9 @@ def download_directories() -> tuple[Path, ...]:
     return (home / "Downloads", home / "Загрузки")
 
 
-def import_downloaded_client(destination: Path, *, root: Path) -> tuple[bool, list[str]]:
+def import_downloaded_client(
+    destination: Path, *, root: Path
+) -> tuple[bool, list[str]]:
     """Copy the only suitable Desktop client, returning candidate paths."""
     try:
         destination.lstat()
@@ -70,13 +74,15 @@ def import_downloaded_client(destination: Path, *, root: Path) -> tuple[bool, li
                 if len(data) > MAX_CLIENT_JSON_BYTES:
                     continue
                 canonical_google_client_config(json.loads(data))
-            except (OSError, ValueError, RecursionError):
+            except OSError, ValueError, RecursionError:
                 continue
             names.append(str(folder / name))
             client = data if len(names) == 1 else None
     if client is None:
         return False, names
-    with storage.private_writer(destination, root=root, binary=True, overwrite=False) as target:
+    with storage.private_writer(
+        destination, root=root, binary=True, overwrite=False
+    ) as target:
         target.write(client)
     return True, names
 
@@ -86,9 +92,15 @@ def canonical_google_client_config(value: Any) -> dict[str, dict[str, Any]]:
     if not isinstance(value, dict) or not isinstance(value.get("installed"), dict):
         raise ValueError("Ожидается конфигурация OAuth-клиента типа Desktop.")
     installed = value["installed"]
-    if (not isinstance(installed.get("client_id"), str) or not installed["client_id"]
-            or not isinstance(installed.get("client_secret"), str) or not installed["client_secret"]):
-        raise ValueError("В OAuth-конфигурации отсутствует client_id или client_secret.")
+    if (
+        not isinstance(installed.get("client_id"), str)
+        or not installed["client_id"]
+        or not isinstance(installed.get("client_secret"), str)
+        or not installed["client_secret"]
+    ):
+        raise ValueError(
+            "В OAuth-конфигурации отсутствует client_id или client_secret."
+        )
     result = dict(installed)
     result["auth_uri"] = GOOGLE_AUTH_URI
     result["token_uri"] = GOOGLE_TOKEN_URI

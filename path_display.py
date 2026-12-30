@@ -1,4 +1,5 @@
 """Human-readable paths for Kakapo terminal output."""
+
 from pathlib import Path
 
 

@@ -10,13 +10,20 @@ from security import prepare_private_file, validate_provider_url
 
 class ConfigurationTests(unittest.TestCase):
     def test_change_provider_clears_old_credentials(self):
-        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {
-            "KAKAPO_API_KEY": "old-key", "GROQ_API_KEY": "old-groq",
-            "KAKAPO_BASE_URL": "https://old.invalid"
-        }), patch.object(main, "CONFIG_DIR", Path(tmp)), patch.object(
-            main, "CONFIG_FILE", Path(tmp) / "env"
-        ), patch("sys.stdin.isatty", return_value=True), patch(
-            "builtins.input", side_effect=["1", ""]
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.dict(
+                os.environ,
+                {
+                    "KAKAPO_API_KEY": "old-key",
+                    "GROQ_API_KEY": "old-groq",
+                    "KAKAPO_BASE_URL": "https://old.invalid",
+                },
+            ),
+            patch.object(main, "CONFIG_DIR", Path(tmp)),
+            patch.object(main, "CONFIG_FILE", Path(tmp) / "env"),
+            patch("sys.stdin.isatty", return_value=True),
+            patch("builtins.input", side_effect=["1", ""]),
         ):
             self.assertTrue(main.configure_provider())
             self.assertEqual(os.environ["KAKAPO_BACKEND"], "ollama")
@@ -29,30 +36,46 @@ class ConfigurationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             config = Path(tmp) / "env"
             config.write_text("unchanged")
-            with patch.object(main, "CONFIG_FILE", config), patch(
-                "sys.stdin.isatty", return_value=True
-            ), patch("builtins.input", side_effect=KeyboardInterrupt):
+            with (
+                patch.object(main, "CONFIG_FILE", config),
+                patch("sys.stdin.isatty", return_value=True),
+                patch("builtins.input", side_effect=KeyboardInterrupt),
+            ):
                 self.assertFalse(main.configure_provider())
             self.assertEqual(config.read_text(), "unchanged")
 
 
 class SecurityConfigurationTests(unittest.TestCase):
     def test_provider_urls(self):
-        for url in ("https://api.example.com/v1", "http://localhost:1234/v1",
-                    "http://127.0.0.1:11434/v1", "http://[::1]:1234/v1"):
+        for url in (
+            "https://api.example.com/v1",
+            "http://localhost:1234/v1",
+            "http://127.0.0.1:11434/v1",
+            "http://[::1]:1234/v1",
+        ):
             with self.subTest(url=url):
                 validate_provider_url(url)
-        for url in ("http://example.invalid/v1", "https://user:pass@example.com/v1",
-                    "http://localhost.example.com/v1", "file:///tmp/api",
-                    "https://example.com:bad/v1", "https://example.com/v1?key=value"):
+        for url in (
+            "http://example.invalid/v1",
+            "https://user:pass@example.com/v1",
+            "http://localhost.example.com/v1",
+            "file:///tmp/api",
+            "https://example.com:bad/v1",
+            "https://example.com/v1?key=value",
+        ):
             with self.subTest(url=url), self.assertRaises(ValueError):
                 validate_provider_url(url)
 
     def test_client_rejects_remote_http_and_foreign_key(self):
         import brain
-        with patch.object(brain, "BACKEND", "openai"), patch.dict(
-            os.environ, {"GROQ_API_KEY": "fake-groq"}, clear=True
-        ), patch.object(brain, "OpenAI", side_effect=RuntimeError("client sentinel")) as client:
+
+        with (
+            patch.object(brain, "BACKEND", "openai"),
+            patch.dict(os.environ, {"GROQ_API_KEY": "fake-groq"}, clear=True),
+            patch.object(
+                brain, "OpenAI", side_effect=RuntimeError("client sentinel")
+            ) as client,
+        ):
             with patch.object(brain, "BASE_URL", "http://example.invalid/v1"):
                 with self.assertRaises(ValueError):
                     brain._ask_openai_compatible([])

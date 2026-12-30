@@ -17,17 +17,25 @@ class DownloadImportTest(unittest.TestCase):
                 path.parent.mkdir()
                 path.write_bytes(data)
             target = root / "out" / "client_secret.json"
-            with patch("oauth_config.download_directories", return_value=folders), patch(
-                "oauth_config.storage.termux_storage_root", return_value=root
-            ) as select_root:
-                self.assertEqual(import_downloaded_client(target, root=root),
-                                 (False, list(map(str, paths))))
+            with (
+                patch("oauth_config.download_directories", return_value=folders),
+                patch(
+                    "oauth_config.storage.termux_storage_root", return_value=root
+                ) as select_root,
+            ):
+                self.assertEqual(
+                    import_downloaded_client(target, root=root),
+                    (False, list(map(str, paths))),
+                )
                 self.assertFalse(target.exists())
                 paths[1].unlink()
-                self.assertEqual(import_downloaded_client(target, root=root),
-                                 (True, [str(paths[0])]))
+                self.assertEqual(
+                    import_downloaded_client(target, root=root), (True, [str(paths[0])])
+                )
                 self.assertEqual(target.stat().st_mode & 0o777, 0o600)
                 paths[0].write_bytes(b"changed")
-                self.assertEqual(import_downloaded_client(target, root=root), (False, []))
+                self.assertEqual(
+                    import_downloaded_client(target, root=root), (False, [])
+                )
                 self.assertEqual(target.read_bytes(), data)
                 select_root.assert_any_call(folders[0])

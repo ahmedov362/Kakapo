@@ -23,11 +23,19 @@ def termux_prefix() -> Path | None:
         return None
     try:
         canonical = prefix.resolve(strict=True)
-        if not Path(sys.executable).resolve(strict=True).is_relative_to(canonical.parent):
+        if (
+            not Path(sys.executable)
+            .resolve(strict=True)
+            .is_relative_to(canonical.parent)
+        ):
             return None
         for directory in (canonical, canonical.parent):
             info = directory.stat()
-            if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o022:
+            if (
+                not stat.S_ISDIR(info.st_mode)
+                or info.st_uid != os.getuid()
+                or info.st_mode & 0o022
+            ):
                 return None
     except OSError:
         return None
@@ -40,7 +48,11 @@ def termux_storage_root(path: Path) -> Path:
         # Android's system-owned ancestors may be inaccessible. Check the
         # path below the app-owned files directory without resolving its suffix.
         for root in (prefix.parent, prefix.resolve().parent):
-            if path != root and path.is_relative_to(root) and ".." not in path.relative_to(root).parts:
+            if (
+                path != root
+                and path.is_relative_to(root)
+                and ".." not in path.relative_to(root).parts
+            ):
                 return root
     return Path("/")
 
@@ -54,7 +66,11 @@ def parent_directory(path: Path, *, root: Path = PROJECT_ROOT, create: bool = Fa
         raise PermissionError("Путь вне доверенного каталога.") from None
     if not parts or ".." in parts:
         raise PermissionError("Недопустимый путь.")
-    if sys.platform == "darwin" and root == Path("/") and parts[0] in {"var", "tmp", "etc"}:
+    if (
+        sys.platform == "darwin"
+        and root == Path("/")
+        and parts[0] in {"var", "tmp", "etc"}
+    ):
         # Resolve only Apple's top-level aliases. Keep every suffix component
         # under the same descriptor-based checks, including the final name.
         canonical = Path("/private") / parts[0]
@@ -95,15 +111,22 @@ def list_directory(path: Path, *, root: Path = PROJECT_ROOT) -> list[str]:
 
 
 def check_regular(info: os.stat_result) -> None:
-    if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
-            or info.st_uid != os.getuid()):
-        raise PermissionError("Требуется обычный файл текущего пользователя без ссылок.")
+    if (
+        not stat.S_ISREG(info.st_mode)
+        or info.st_nlink != 1
+        or info.st_uid != os.getuid()
+    ):
+        raise PermissionError(
+            "Требуется обычный файл текущего пользователя без ссылок."
+        )
 
 
 @contextmanager
 def open_reader(path: Path, *, root: Path = PROJECT_ROOT):
     with parent_directory(path, root=root) as (directory, name):
-        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+        fd = os.open(
+            name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory
+        )
         with os.fdopen(fd, "rb") as handle:
             check_regular(os.fstat(handle.fileno()))
             yield handle
@@ -117,7 +140,13 @@ def read_text(path: Path, *, root: Path = PROJECT_ROOT, private: bool = False) -
 
 
 @contextmanager
-def private_writer(path: Path, *, root: Path = PROJECT_ROOT, binary: bool = False, overwrite: bool = True):
+def private_writer(
+    path: Path,
+    *,
+    root: Path = PROJECT_ROOT,
+    binary: bool = False,
+    overwrite: bool = True,
+):
     """Atomically replace a regular file; never follow its final component."""
     with parent_directory(path, root=root, create=True) as (directory, name):
         try:
@@ -125,8 +154,12 @@ def private_writer(path: Path, *, root: Path = PROJECT_ROOT, binary: bool = Fals
         except FileNotFoundError:
             pass
         temporary = f".{name}.{uuid4().hex}.tmp"
-        fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
-                     0o600, dir_fd=directory)
+        fd = os.open(
+            temporary,
+            os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+            0o600,
+            dir_fd=directory,
+        )
         try:
             options = {} if binary else {"encoding": "utf-8", "newline": ""}
             with os.fdopen(fd, "wb" if binary else "w", **options) as handle:
@@ -134,7 +167,13 @@ def private_writer(path: Path, *, root: Path = PROJECT_ROOT, binary: bool = Fals
             if overwrite:
                 os.replace(temporary, name, src_dir_fd=directory, dst_dir_fd=directory)
             else:
-                os.link(temporary, name, src_dir_fd=directory, dst_dir_fd=directory, follow_symlinks=False)
+                os.link(
+                    temporary,
+                    name,
+                    src_dir_fd=directory,
+                    dst_dir_fd=directory,
+                    follow_symlinks=False,
+                )
         finally:
             try:
                 os.unlink(temporary, dir_fd=directory)
@@ -147,7 +186,9 @@ def atomic_write_json(path: Path, data, *, root: Path = PROJECT_ROOT) -> None:
         json.dump(data, handle, ensure_ascii=False, indent=2)
 
 
-def remove_file(path: Path, *, root: Path = PROJECT_ROOT, missing_ok: bool = False) -> None:
+def remove_file(
+    path: Path, *, root: Path = PROJECT_ROOT, missing_ok: bool = False
+) -> None:
     try:
         with parent_directory(path, root=root) as (directory, name):
             os.unlink(name, dir_fd=directory)
@@ -158,6 +199,13 @@ def remove_file(path: Path, *, root: Path = PROJECT_ROOT, missing_ok: bool = Fal
 
 def rename_file(source: Path, destination: Path, *, root: Path = PROJECT_ROOT) -> None:
     with parent_directory(source, root=root) as (source_fd, source_name):
-        with parent_directory(destination, root=root) as (destination_fd, destination_name):
-            os.rename(source_name, destination_name,
-                      src_dir_fd=source_fd, dst_dir_fd=destination_fd)
+        with parent_directory(destination, root=root) as (
+            destination_fd,
+            destination_name,
+        ):
+            os.rename(
+                source_name,
+                destination_name,
+                src_dir_fd=source_fd,
+                dst_dir_fd=destination_fd,
+            )

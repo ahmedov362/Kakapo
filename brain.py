@@ -58,55 +58,85 @@ def _fn(name, description, properties, required):
         },
     }
 
+
 TOOL_SCHEMAS = [
     _fn(
         "read_file",
         "Читает текстовый файл и возвращает содержимое. "
         "Запрещено читать client_secret.json / token.json / .env / .gitignore "
         "и файлы с именами секретов, токенов, паролей и API-ключей.",
-        {"path": {"type": "string", "description": "путь к файлу (с ~ или относительный от папки проекта)"}},
+        {
+            "path": {
+                "type": "string",
+                "description": "путь к файлу (с ~ или относительный от папки проекта)",
+            }
+        },
         ["path"],
     ),
     _fn(
-    "write_file",
-    "Записывает или дозаписывает текстовый файл. ТОЛЬКО в папку out/; "
-    "любой другой путь — отказ. Создаёт родительские папки при необходимости. "
-    "Используй mode='w' для полной записи и mode='a' для дозаписи в конец.",
-    {
-        "path": {
-            "type": "string",
-            "description": "путь к файлу в папке out/ (например, out/report.txt)",
+        "write_file",
+        "Записывает или дозаписывает текстовый файл. ТОЛЬКО в папку out/; "
+        "любой другой путь — отказ. Создаёт родительские папки при необходимости. "
+        "Используй mode='w' для полной записи и mode='a' для дозаписи в конец.",
+        {
+            "path": {
+                "type": "string",
+                "description": "путь к файлу в папке out/ (например, out/report.txt)",
+            },
+            "content": {
+                "type": "string",
+                "description": "текст, который нужно записать или дозаписать",
+            },
+            "mode": {
+                "type": "string",
+                "enum": ["w", "a"],
+                "description": "w — перезаписать; a — дозаписать в конец",
+            },
         },
-        "content": {
-            "type": "string",
-            "description": "текст, который нужно записать или дозаписать",
-        },
-        "mode": {
-            "type": "string",
-            "enum": ["w", "a"],
-            "description": "w — перезаписать; a — дозаписать в конец",
-        },
-    },
-    ["path", "content"],
+        ["path", "content"],
     ),
     _fn(
         "shell",
         "Выполняет shell-команду в папке проекта и возвращает вывод (до 2000 символов). "
-        "Без подтверждения разрешены: ls, pwd, echo, whoami. Поиск через git grep требует подтверждения. "
+        "Без подтверждения разрешены: ls, pwd, echo, whoami. Поиск через grep -r по проекту требует подтверждения. "
         "Перенаправление (>, >>) и пайпы (|) НЕ поддерживаются. "
         "НЕ использовать для создания/изменения файлов — для этого write_file.",
-        {"command": {"type": "string", "description": "строка с командой, например 'ls' или 'cat README.md'"}},
+        {
+            "command": {
+                "type": "string",
+                "description": "строка с командой, например 'ls' или 'grep -r TODO .'",
+            }
+        },
         ["command"],
     ),
     _fn(
         "yt_analytics",
         "Читает аналитику авторизованного YouTube-канала. Выбирай отчёт под вопрос пользователя.",
         {
-            "days": {"type": "integer", "description": "Количество полных дней от 1, без ограничения 90 дней, по умолчанию 28"},
-            "all_time": {"type": "boolean", "description": "Отчёт за всю историю канала с даты его создания. Не сочетать с датами."},
+            "days": {
+                "type": "integer",
+                "description": "Число полных дней. В compare это длина каждого из двух соседних периодов. По умолчанию 28; используй N, указанное пользователем.",
+            },
+            "all_time": {
+                "type": "boolean",
+                "description": "Отчёт за всю историю канала с даты его создания. Не сочетать с датами.",
+            },
             "report": {
                 "type": "string",
-                "enum": ["overview", "channel", "top", "traffic", "daily", "compare", "video-compare", "formats", "retention", "traffic-detail", "livestream", *AUDIENCE_SECTIONS],
+                "enum": [
+                    "overview",
+                    "channel",
+                    "top",
+                    "traffic",
+                    "daily",
+                    "compare",
+                    "video-compare",
+                    "formats",
+                    "retention",
+                    "traffic-detail",
+                    "livestream",
+                    *AUDIENCE_SECTIONS,
+                ],
                 "description": (
                     "overview — полный отчёт, channel — текущие счётчики канала, "
                     "top — топ видео за период, traffic — источники трафика, formats — Shorts, обычные видео и стримы, "
@@ -117,14 +147,46 @@ TOOL_SCHEMAS = [
                     "daily — динамика по дням, compare — канал, форматы и трафик против предыдущего периода, video-compare — два видео за одинаковые первые дни"
                 ),
             },
-            "start_date": {"type": "string", "description": "Дата начала YYYY-MM-DD, включительно, вместе с end_date"},
-            "end_date": {"type": "string", "description": "Дата конца YYYY-MM-DD, включительно, не позднее вчера"},
-            "video_id": {"type": "string", "description": "Ссылка YouTube, ID или название ролика"},
+            "start_date": {
+                "type": "string",
+                "description": "Дата начала YYYY-MM-DD, включительно, вместе с end_date",
+            },
+            "end_date": {
+                "type": "string",
+                "description": "Дата конца YYYY-MM-DD, включительно, не позднее вчера",
+            },
+            "video_id": {
+                "type": "string",
+                "description": "Ссылка YouTube, ID или название ролика",
+            },
             "traffic_source": {"type": "string", "enum": list(TRAFFIC_DETAIL_SOURCES)},
-            "second_video": {"type": "string", "description": "Второе видео для video-compare"},
-            "show_chart": {"type": "boolean", "description": "Показывать графики аналитики в терминале. Обычно true."},
+            "second_video": {
+                "type": "string",
+                "description": "Второе видео для video-compare",
+            },
+            "show_chart": {
+                "type": "boolean",
+                "description": "Показывать графики аналитики в терминале. Обычно true.",
+            },
         },
         [],
+    ),
+    _fn(
+        "plot_chart",
+        "Строит и показывает новую PNG-диаграмму по числам из отчёта. "
+        "pie — части одного целого, bar или horizontal-bar — сравнение категорий, "
+        "line — динамика по упорядоченным датам. Не включай пропущенные значения как нули.",
+        {
+            "kind": {
+                "type": "string",
+                "enum": ["pie", "bar", "horizontal-bar", "line"],
+            },
+            "title": {"type": "string"},
+            "labels": {"type": "array", "items": {"type": "string"}},
+            "values": {"type": "array", "items": {"type": "number"}},
+            "unit": {"type": "string", "description": "Единица измерения для оси"},
+        },
+        ["kind", "title", "labels", "values"],
     ),
     _fn(
         "show_any_image",
@@ -159,7 +221,9 @@ def response_token_limit():
         if max_tokens < 1:
             raise ValueError
     except ValueError as exc:
-        raise ValueError("KAKAPO_MAX_TOKENS должен быть положительным целым числом.") from exc
+        raise ValueError(
+            "KAKAPO_MAX_TOKENS должен быть положительным целым числом."
+        ) from exc
     return max_tokens
 
 
@@ -172,14 +236,21 @@ def _ask_ollama(messages, allow_tools=True):
         if not 0 < timeout < float("inf"):
             raise ValueError
     except ValueError as exc:
-        raise ValueError("KAKAPO_OLLAMA_TIMEOUT должен быть положительным числом секунд.") from exc
+        raise ValueError(
+            "KAKAPO_OLLAMA_TIMEOUT должен быть положительным числом секунд."
+        ) from exc
     t0 = time.perf_counter()
     parts, calls = [], []
     final = None
     last_render = 0.0
     try:
-        stream = Client(host=ollama_endpoint(), timeout=timeout, follow_redirects=False).chat(
-            model=MODEL, messages=messages, think=False, stream=True,
+        stream = Client(
+            host=ollama_endpoint(), timeout=timeout, follow_redirects=False
+        ).chat(
+            model=MODEL,
+            messages=messages,
+            think=False,
+            stream=True,
             options={"num_predict": response_token_limit()},
             tools=TOOL_SCHEMAS if allow_tools else None,
         )
@@ -201,7 +272,9 @@ def _ask_ollama(messages, allow_tools=True):
     except (ResponseError, httpx.HTTPError, ConnectionError) as exc:
         raise RuntimeError(f"Ollama ({MODEL}): {exc}") from exc
     if final is None or not final.done:
-        raise RuntimeError("Поток Ollama завершился без подтверждения окончания ответа.")
+        raise RuntimeError(
+            "Поток Ollama завершился без подтверждения окончания ответа."
+        )
     content = "".join(parts)
     if final.done_reason == "length":
         show_notice("Ответ обрезан лимитом модели.", console=console)
@@ -215,12 +288,63 @@ def _ask_ollama(messages, allow_tools=True):
     tcs = [_tool_namespace(tc.function.name, tc.function.arguments) for tc in calls]
     assistant_message = {"role": "assistant", "content": content}
     if calls:
-        assistant_message["tool_calls"] = [tc.model_dump(exclude_none=True) for tc in calls]
+        assistant_message["tool_calls"] = [
+            tc.model_dump(exclude_none=True) for tc in calls
+        ]
     return SimpleNamespace(
         message=SimpleNamespace(content=content, tool_calls=tcs or None),
         assistant_message=assistant_message,
         finish_reason=final.done_reason or ("tool_calls" if tcs else "stop"),
     )
+
+
+def _start_openai_stream(client, kwargs, messages):
+    attempt = 0
+    waited = 0
+    while True:
+        try:
+            stream = client.chat.completions.create(**kwargs)
+            return stream
+        except BadRequestError as e:
+            if "tool call validation failed" in str(e) and attempt == 0:
+                kwargs["messages"] = [
+                    *messages,
+                    {
+                        "role": "user",
+                        "content": "Ошибка вызова инструмента: используй ТОЛЬКО точные имена из списка tools.",
+                    },
+                ]
+                attempt += 1
+                continue
+            raise
+
+        except (RateLimitError, APITimeoutError) as exc:
+            delay = 5 * (attempt + 1)
+            hints = []
+            if isinstance(exc, RateLimitError):
+                header = exc.response.headers.get("retry-after", "").strip()
+                if re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", header):
+                    hints.append(float(header))
+                match = re.search(
+                    r"try again in ([0-9]+(?:\.[0-9]+)?)s", str(exc), re.I
+                )
+                if match:
+                    hints.append(float(match[1]))
+            if hints:
+                delay = max(1, math.ceil(max(hints)))
+            elif attempt >= 2:
+                raise
+            if waited + delay > 120:
+                show_notice(
+                    "Лимит автоматического ожидания — 120 секунд.", console=console
+                )
+                raise
+            show_notice(
+                f"[таймаут/лимит, жду {delay} сек...]", console=console, flush=True
+            )
+            time.sleep(delay)
+            waited += delay
+            attempt += 1
 
 
 def _ask_openai_compatible(messages, allow_tools=True):
@@ -230,8 +354,13 @@ def _ask_openai_compatible(messages, allow_tools=True):
             "KAKAPO_MODEL и при необходимости KAKAPO_API_KEY."
         )
     key = provider_api_key(BACKEND, BASE_URL) or "lm-studio"
-    client = OpenAI(base_url=BASE_URL, api_key=key, timeout=120.0, max_retries=0,
-                    http_client=DefaultHttpxClient(follow_redirects=False))
+    client = OpenAI(
+        base_url=BASE_URL,
+        api_key=key,
+        timeout=120.0,
+        max_retries=0,
+        http_client=DefaultHttpxClient(follow_redirects=False),
+    )
     kwargs = {
         "model": MODEL,
         "messages": messages,
@@ -247,43 +376,8 @@ def _ask_openai_compatible(messages, allow_tools=True):
 
     t0 = time.perf_counter()
     kwargs["max_tokens"] = response_token_limit()
-    attempt = 0
-    waited = 0
-    while True:
-        try:
-            stream = client.chat.completions.create(**kwargs)
-            break
-        except BadRequestError as e:
-            if "tool call validation failed" in str(e) and attempt == 0:
-                kwargs["messages"] = [*messages, {
-                    "role": "user",
-                    "content": "Ошибка вызова инструмента: используй ТОЛЬКО точные имена из списка tools."
-                }]
-                attempt += 1
-                continue
-            raise
+    stream = _start_openai_stream(client, kwargs, messages)
 
-        except (RateLimitError, APITimeoutError) as exc:
-            delay = 5 * (attempt + 1)
-            hints = []
-            if isinstance(exc, RateLimitError):
-                header = exc.response.headers.get("retry-after", "").strip()
-                if re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", header):
-                    hints.append(float(header))
-                match = re.search(r"try again in ([0-9]+(?:\.[0-9]+)?)s", str(exc), re.I)
-                if match:
-                    hints.append(float(match[1]))
-            if hints:
-                delay = max(1, math.ceil(max(hints)))
-            elif attempt >= 2:
-                raise
-            if waited + delay > 120:
-                show_notice("Лимит автоматического ожидания — 120 секунд.", console=console)
-                raise
-            show_notice(f"[таймаут/лимит, жду {delay} сек...]", console=console, flush=True)
-            time.sleep(delay)
-            waited += delay
-            attempt += 1
     text_parts, tc_map = [], {}
     usage = None
     finish_reason = None
@@ -325,7 +419,9 @@ def _ask_openai_compatible(messages, allow_tools=True):
         try:
             arguments = json.loads(item["args"] or "{}")
         except json.JSONDecodeError as exc:
-            raise ValueError(f"Модель передала некорректный JSON для {item['name']}.") from exc
+            raise ValueError(
+                f"Модель передала некорректный JSON для {item['name']}."
+            ) from exc
         tcs.append(_tool_namespace(item["name"], arguments, tc_id=item["id"]))
 
     if finish_reason == "length":

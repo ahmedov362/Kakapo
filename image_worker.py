@@ -13,8 +13,11 @@ MAX_DIMENSION = 8192
 
 
 def check_size(width: int, height: int) -> None:
-    if not (0 < width <= MAX_DIMENSION and 0 < height <= MAX_DIMENSION
-            and width * height <= MAX_PIXELS):
+    if not (
+        0 < width <= MAX_DIMENSION
+        and 0 < height <= MAX_DIMENSION
+        and width * height <= MAX_PIXELS
+    ):
         raise ValueError("Изображение превышает лимит размеров или 20 мегапикселей.")
 
 
@@ -22,7 +25,10 @@ def convert(data: bytes) -> bytes:
     if len(data) > MAX_INPUT:
         raise ValueError("Файл изображения больше 10 МиБ.")
     normalized = data.replace(b"\x00", b"").lower()
-    if any(value in normalized for value in (b"<!doctype", b"<!entity", b"<?xml-stylesheet")):
+    if any(
+        value in normalized
+        for value in (b"<!doctype", b"<!entity", b"<?xml-stylesheet")
+    ):
         raise ValueError("DOCTYPE и XML-сущности в изображениях запрещены.")
     if b"<svg" in normalized[:65536]:
         from xml.etree import ElementTree
@@ -32,7 +38,9 @@ def convert(data: bytes) -> bytes:
             if element.tag.rsplit("}", 1)[-1].lower() in {"script", "foreignobject"}:
                 raise ValueError("Активное содержимое SVG запрещено.")
             for name, value in element.attrib.items():
-                if name.rsplit("}", 1)[-1].lower() == "href" and not value.startswith("#"):
+                if name.rsplit("}", 1)[-1].lower() == "href" and not value.startswith(
+                    "#"
+                ):
                     raise ValueError("Внешние ссылки SVG запрещены.")
         if b"url(" in normalized or b"@import" in normalized:
             raise ValueError("CSS-ссылки SVG запрещены.")
@@ -49,7 +57,10 @@ def convert(data: bytes) -> bytes:
 
         Image.MAX_IMAGE_PIXELS = MAX_PIXELS
         warnings.simplefilter("error", Image.DecompressionBombWarning)
-        with Image.open(io.BytesIO(data), formats=["PNG", "JPEG", "WEBP", "GIF", "BMP", "TIFF", "ICO"]) as image:
+        with Image.open(
+            io.BytesIO(data),
+            formats=["PNG", "JPEG", "WEBP", "GIF", "BMP", "TIFF", "ICO"],
+        ) as image:
             check_size(*image.size)
             image.seek(0)
             converted = image.convert("RGBA")
@@ -75,12 +86,19 @@ def main() -> int:
             if current_soft != resource.RLIM_INFINITY:
                 soft = min(soft, current_soft)
             resource.setrlimit(kind, (min(soft, hard), hard))
-        except (OSError, ValueError):
+        except OSError, ValueError:
             # Some kernels reject individual limits. The caller still
             # enforces a timeout and decoding retains its own size limits.
             pass
-    for key, value in {"MEMORY": "128MiB", "MAP": "128MiB", "DISK": "0",
-                       "THREAD": "1", "TIME": "5", "WIDTH": "8192", "HEIGHT": "8192"}.items():
+    for key, value in {
+        "MEMORY": "128MiB",
+        "MAP": "128MiB",
+        "DISK": "0",
+        "THREAD": "1",
+        "TIME": "5",
+        "WIDTH": "8192",
+        "HEIGHT": "8192",
+    }.items():
         os.environ[f"MAGICK_{key}_LIMIT"] = value
     try:
         png = convert(sys.stdin.buffer.read(MAX_INPUT + 1))

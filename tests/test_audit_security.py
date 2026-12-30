@@ -19,11 +19,24 @@ from video_context import VideoContext
 
 class AuditSecurityTests(unittest.TestCase):
     def test_credential_files_are_denied_for_text_and_images(self):
-        names = (".docker/config.json", ".kube/config", ".config/gh/hosts.yml",
-                 ".config/github/hosts.yml", ".yarnrc", ".yarnrc.yml",
-                 "service-account.json", "service_account.json", "service-account-prod.json",
-                 ".bash_history", ".zsh_history", ".python_history")
-        with tempfile.TemporaryDirectory() as tmp, patch.object(tools, "BASE_DIR", Path(tmp)):
+        names = (
+            ".docker/config.json",
+            ".kube/config",
+            ".config/gh/hosts.yml",
+            ".config/github/hosts.yml",
+            ".yarnrc",
+            ".yarnrc.yml",
+            "service-account.json",
+            "service_account.json",
+            "service-account-prod.json",
+            ".bash_history",
+            ".zsh_history",
+            ".python_history",
+        )
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(tools, "BASE_DIR", Path(tmp)),
+        ):
             for name in names:
                 path = Path(tmp) / name
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -44,25 +57,36 @@ class AuditSecurityTests(unittest.TestCase):
                 "tools.BASE_DIR=Path(__import__('sys').argv[1]); "
                 "print(tools.read_file(__import__('sys').argv[2]))"
             )
-            result = subprocess.run([sys.executable, "-c", code, str(base), str(outside)],
-                                    input="y\n", text=True, capture_output=True, check=True)
+            result = subprocess.run(
+                [sys.executable, "-c", code, str(base), str(outside)],
+                input="y\n",
+                text=True,
+                capture_output=True,
+                check=True,
+            )
             self.assertNotIn("AUDIT_MARKER", result.stdout)
             self.assertIn("Отказано", result.stdout)
 
     def test_unknown_configs_and_hidden_paths_need_tty_approval(self):
-        with tempfile.TemporaryDirectory() as tmp, patch.object(tools, "BASE_DIR", Path(tmp)):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(tools, "BASE_DIR", Path(tmp)),
+        ):
             for name in ("config.json", ".unknown/settings.txt", "data.custom"):
                 path = Path(tmp) / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text("AUDIT_MARKER")
-                with patch.object(tools.sys.stdin, "isatty", return_value=False), patch(
-                    "builtins.input", return_value="y"
-                ) as prompt:
+                with (
+                    patch.object(tools.sys.stdin, "isatty", return_value=False),
+                    patch("builtins.input", return_value="y") as prompt,
+                ):
                     self.assertEqual(tools.read_file(name), "Отказано в доступе")
                     prompt.assert_not_called()
-                with patch.object(tools.sys.stdin, "isatty", return_value=True), patch.object(
-                    tools.sys.stdout, "isatty", return_value=True
-                ), patch("builtins.input", return_value="y"):
+                with (
+                    patch.object(tools.sys.stdin, "isatty", return_value=True),
+                    patch.object(tools.sys.stdout, "isatty", return_value=True),
+                    patch("builtins.input", return_value="y"),
+                ):
                     self.assertEqual(tools.read_file(name), "AUDIT_MARKER")
 
     def test_existing_output_permissions_are_tightened(self):
@@ -71,11 +95,16 @@ class AuditSecurityTests(unittest.TestCase):
             out = root / "out"
             out.mkdir()
             path = out / "existing.txt"
-            with patch.object(tools, "BASE_DIR", root), patch.object(tools, "OUT_DIR", out):
+            with (
+                patch.object(tools, "BASE_DIR", root),
+                patch.object(tools, "OUT_DIR", out),
+            ):
                 for mode in ("w", "a"):
                     path.write_text("old")
                     path.chmod(0o644)
-                    self.assertTrue(tools.write_file(str(path), "new", mode).startswith("OK:"))
+                    self.assertTrue(
+                        tools.write_file(str(path), "new", mode).startswith("OK:")
+                    )
                     self.assertEqual(path.stat().st_mode & 0o777, 0o600)
 
     def test_service_files_reject_symlinks_and_preserve_external_files(self):
@@ -90,7 +119,9 @@ class AuditSecurityTests(unittest.TestCase):
             out.symlink_to(external, target_is_directory=True)
             with patch.object(sessions_update, "BASE_DIR", root):
                 with self.assertRaises(OSError):
-                    sessions_update.atomic_write_json(out / "marker.json", {"changed": True})
+                    sessions_update.atomic_write_json(
+                        out / "marker.json", {"changed": True}
+                    )
             out.unlink()
             out.mkdir()
             for service in (".chats", ".sessions"):
@@ -128,11 +159,17 @@ class AuditSecurityTests(unittest.TestCase):
             with patch("storage.os.replace", side_effect=replace_with_swap):
                 storage.atomic_write_json(out / "marker.json", {"ok": True}, root=root)
             self.assertEqual(list(external.iterdir()), [])
-            self.assertEqual(json.loads((root / "original_out/marker.json").read_text()), {"ok": True})
+            self.assertEqual(
+                json.loads((root / "original_out/marker.json").read_text()),
+                {"ok": True},
+            )
 
     def test_startup_rejects_output_and_service_symlinks(self):
         for component in ("out", "out/.chats", "out/.sessions", "out/.sessions/videos"):
-            with self.subTest(component=component), tempfile.TemporaryDirectory() as tmp:
+            with (
+                self.subTest(component=component),
+                tempfile.TemporaryDirectory() as tmp,
+            ):
                 root = Path(tmp) / "project"
                 root.mkdir()
                 for source in [*Path(".").glob("*.py"), Path("system_prompt.txt")]:
@@ -142,10 +179,22 @@ class AuditSecurityTests(unittest.TestCase):
                 link = root / component
                 link.parent.mkdir(parents=True, exist_ok=True)
                 link.symlink_to(external, target_is_directory=True)
-                env = dict(os.environ, XDG_CONFIG_HOME=tmp, KAKAPO_BACKEND="ollama",
-                           KAKAPO_SETUP_REQUIRED="0")
-                result = subprocess.run([sys.executable, "main.py"], cwd=root, env=env,
-                                        input="/exit\n", capture_output=True, text=True, timeout=15, check=False)
+                env = dict(
+                    os.environ,
+                    XDG_CONFIG_HOME=tmp,
+                    KAKAPO_BACKEND="ollama",
+                    KAKAPO_SETUP_REQUIRED="0",
+                )
+                result = subprocess.run(
+                    [sys.executable, "main.py"],
+                    cwd=root,
+                    env=env,
+                    input="/exit\n",
+                    capture_output=True,
+                    text=True,
+                    timeout=15,
+                    check=False,
+                )
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("симлинки запрещены", result.stderr)
                 self.assertNotIn("Traceback", result.stderr)
@@ -164,12 +213,16 @@ class AuditSecurityTests(unittest.TestCase):
             self.assertEqual(list(external.iterdir()), [])
 
     def test_profile_requires_opt_in_for_remote_provider_and_after_switch(self):
-        with tempfile.TemporaryDirectory() as tmp, patch.object(tools, "BASE_DIR", Path(tmp)), patch.dict(
-            os.environ, {}, clear=True
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(tools, "BASE_DIR", Path(tmp)),
+            patch.dict(os.environ, {}, clear=True),
         ):
             (Path(tmp) / "profile.txt").write_text("AUDIT_PROFILE")
             local = SimpleNamespace(BACKEND="ollama", BASE_URL="")
-            remote = SimpleNamespace(BACKEND="openai", BASE_URL="https://api.example.invalid/v1")
+            remote = SimpleNamespace(
+                BACKEND="openai", BASE_URL="https://api.example.invalid/v1"
+            )
             self.assertIn("AUDIT_PROFILE", main.system_message("system", local))
             self.assertEqual(main.system_message("system", remote), "system")
             os.environ["OLLAMA_HOST"] = "http://remote.invalid:11434"
@@ -205,8 +258,12 @@ class AuditSecurityTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "project"
             root.mkdir()
-            for source in [*Path(".").glob("*.py"), Path("system_prompt.txt"),
-                           Path("pyproject.toml"), Path("install.sh")]:
+            for source in [
+                *Path(".").glob("*.py"),
+                Path("system_prompt.txt"),
+                Path("pyproject.toml"),
+                Path("install.sh"),
+            ]:
                 shutil.copy(source, root)
             config = Path(tmp) / "config/kakapo/env"
             config.parent.mkdir(parents=True)
@@ -215,32 +272,51 @@ class AuditSecurityTests(unittest.TestCase):
             binaries.mkdir()
             (binaries / "magick").write_text("#!/bin/sh\nexit 0\n")
             (binaries / "uv").write_text(
-                '#!/bin/sh\n'
+                "#!/bin/sh\n"
                 'if [ "$1" = sync ]; then [ "$2" = --locked ]; exit $?; fi\n'
                 '[ "$1" = run ] && [ "$2" = --locked ] && [ "$3" = python ] || exit 91\n'
                 'shift 3\nexec "$AUDIT_PYTHON" "$@"\n'
             )
             for binary in binaries.iterdir():
                 binary.chmod(0o700)
-            env = dict(os.environ, HOME=tmp, XDG_CONFIG_HOME=str(Path(tmp) / "config"),
-                       PATH=f"{binaries}:{os.environ['PATH']}", AUDIT_PYTHON=sys.executable,
-                       KAKAPO_BACKEND="ollama", KAKAPO_SETUP_REQUIRED="0")
+            env = dict(
+                os.environ,
+                HOME=tmp,
+                XDG_CONFIG_HOME=str(Path(tmp) / "config"),
+                PATH=f"{binaries}:{os.environ['PATH']}",
+                AUDIT_PYTHON=sys.executable,
+                KAKAPO_BACKEND="ollama",
+                KAKAPO_SETUP_REQUIRED="0",
+            )
             for contents, expected in (
                 (f"touch {marker}\n", 1),
                 (f"export KAKAPO_API_KEY='$(touch {marker})'\n", 0),
             ):
                 config.write_text(contents)
-                subprocess.run(["bash", "install.sh", "--no-run"], cwd=root, env=env,
-                               text=True, capture_output=True, check=True, timeout=15)
-                result = subprocess.run([str(Path(tmp) / ".local/bin/kakapo")], env=env,
-                                        input="/exit\n", text=True, capture_output=True,
-                                        check=False, timeout=15)
+                subprocess.run(
+                    ["bash", "install.sh", "--no-run"],
+                    cwd=root,
+                    env=env,
+                    text=True,
+                    capture_output=True,
+                    check=True,
+                    timeout=15,
+                )
+                result = subprocess.run(
+                    [str(Path(tmp) / ".local/bin/kakapo")],
+                    env=env,
+                    input="/exit\n",
+                    text=True,
+                    capture_output=True,
+                    check=False,
+                    timeout=15,
+                )
                 self.assertEqual(result.returncode, expected, result.stderr)
                 self.assertFalse(marker.exists())
 
     def test_private_reports_support_csv_and_png(self):
         with tempfile.TemporaryDirectory() as tmp:
-            code = '''
+            code = """
 from pathlib import Path
 import pandas as pd
 from matplotlib.figure import Figure
@@ -253,10 +329,15 @@ figure = Figure()
 figure.subplots().plot([1, 2])
 with storage.private_writer(root / "report.png", root=root, binary=True) as handle:
     figure.savefig(handle, format="png")
-'''
-            subprocess.run([sys.executable, "-c", code, tmp],
-                           env=dict(os.environ, MPLCONFIGDIR=tmp), capture_output=True,
-                           text=True, check=True, timeout=30)
+"""
+            subprocess.run(
+                [sys.executable, "-c", code, tmp],
+                env=dict(os.environ, MPLCONFIGDIR=tmp),
+                capture_output=True,
+                text=True,
+                check=True,
+                timeout=30,
+            )
             csv = Path(tmp) / "report.csv"
             png = Path(tmp) / "report.png"
             self.assertEqual(csv.read_text(), "value\n1\n2\n")

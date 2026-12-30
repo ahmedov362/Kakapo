@@ -9,10 +9,17 @@ from urllib.parse import urlsplit
 
 import storage
 
-CONFIG_KEYS = frozenset({
-    "KAKAPO_BACKEND", "KAKAPO_MODEL", "KAKAPO_BASE_URL", "KAKAPO_API_KEY",
-    "GROQ_API_KEY", "KAKAPO_SETUP_REQUIRED", "KAKAPO_SHARE_PROFILE",
-})
+CONFIG_KEYS = frozenset(
+    {
+        "KAKAPO_BACKEND",
+        "KAKAPO_MODEL",
+        "KAKAPO_BASE_URL",
+        "KAKAPO_API_KEY",
+        "GROQ_API_KEY",
+        "KAKAPO_SETUP_REQUIRED",
+        "KAKAPO_SHARE_PROFILE",
+    }
+)
 
 
 def local_endpoint(url: str) -> bool:
@@ -27,7 +34,11 @@ def local_endpoint(url: str) -> bool:
 def profile_allowed(backend: str, url: str) -> bool:
     if os.environ.get("KAKAPO_SHARE_PROFILE") == "1":
         return True
-    endpoint = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434") if backend == "ollama" else url
+    endpoint = (
+        os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434")
+        if backend == "ollama"
+        else url
+    )
     return local_endpoint(endpoint)
 
 
@@ -39,8 +50,12 @@ def load_provider_config(path: Path) -> dict[str, str]:
     with storage.parent_directory(path, root=_config_root(path)) as (directory, name):
         parent = os.fstat(directory)
         if parent.st_uid != os.getuid() or stat.S_IMODE(parent.st_mode) & 0o077:
-            raise PermissionError("Каталог настроек должен принадлежать вам и иметь права 0700.")
-        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+            raise PermissionError(
+                "Каталог настроек должен принадлежать вам и иметь права 0700."
+            )
+        fd = os.open(
+            name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory
+        )
         with os.fdopen(fd, encoding="utf-8") as handle:
             info = os.fstat(handle.fileno())
             storage.check_regular(info)
@@ -67,7 +82,11 @@ def save_provider_config(path: Path, values: dict[str, str]) -> None:
     root = _config_root(path)
     storage.ensure_directory(path.parent, root=root)
     with storage.private_writer(path, root=root) as handle:
-        handle.write("".join(f"export {key}={shlex.quote(value)}\n" for key, value in values.items()))
+        handle.write(
+            "".join(
+                f"export {key}={shlex.quote(value)}\n" for key, value in values.items()
+            )
+        )
 
 
 def validate_provider_url(url: str) -> None:
@@ -77,7 +96,9 @@ def validate_provider_url(url: str) -> None:
     if parsed.username is not None or parsed.password is not None:
         raise ValueError("Учётные данные в URL провайдера запрещены.")
     if parsed.fragment or parsed.query or any(char.isspace() for char in url):
-        raise ValueError("URL провайдера не должен содержать пробелы, query или fragment.")
+        raise ValueError(
+            "URL провайдера не должен содержать пробелы, query или fragment."
+        )
     try:
         port = parsed.port
         if port == 0:
@@ -105,7 +126,9 @@ def ollama_endpoint() -> str:
     host = parsed.hostname
     if ":" in host:
         host = f"[{host}]"
-    default_port = (443 if parsed.scheme == "https" else 80) if explicit_scheme else 11434
+    default_port = (
+        (443 if parsed.scheme == "https" else 80) if explicit_scheme else 11434
+    )
     port = parsed.port or default_port
     path = parsed.path.rstrip("/")
     return f"{parsed.scheme}://{host}:{port}{path}"
@@ -114,7 +137,11 @@ def ollama_endpoint() -> str:
 def provider_api_key(backend: str, url: str) -> str:
     validate_provider_url(url)
     key = os.environ.get("KAKAPO_API_KEY")
-    if not key and backend == "groq" and url.rstrip("/") == "https://api.groq.com/openai/v1":
+    if (
+        not key
+        and backend == "groq"
+        and url.rstrip("/") == "https://api.groq.com/openai/v1"
+    ):
         key = os.environ.get("GROQ_API_KEY")
     return key or ""
 

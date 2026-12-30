@@ -6,6 +6,7 @@ CLI:
     python3 sessions_update.py end
     python3 sessions_update.py status
 """
+
 import json
 import sys
 from datetime import datetime
@@ -27,7 +28,7 @@ def _load_json(path: Path, default):
     try:
         value = json.loads(storage.read_text(path, root=BASE_DIR, private=True))
         return value if isinstance(value, type(default)) else default
-    except (FileNotFoundError, json.JSONDecodeError):
+    except FileNotFoundError, json.JSONDecodeError:
         return default
 
 

@@ -9,17 +9,32 @@ from video_context import VideoContext, video_request
 
 
 def options(second=False):
-    return decode_result(json.dumps({"schema": 1, "text": "Выбери видео", "charts": [], "videos": [],
-        "selection": {"field": "second_video" if second else "video_id",
-                      "resolved_video": "ccccccccccc" if second else None,
-                      "choices": [{"id": "aaaaaaaaaaa", "title": "Первый"},
-                                  {"id": "bbbbbbbbbbb", "title": "Второй"}]}}))
+    return decode_result(
+        json.dumps(
+            {
+                "schema": 1,
+                "text": "Выбери видео",
+                "charts": [],
+                "videos": [],
+                "selection": {
+                    "field": "second_video" if second else "video_id",
+                    "resolved_video": "ccccccccccc" if second else None,
+                    "choices": [
+                        {"id": "aaaaaaaaaaa", "title": "Первый"},
+                        {"id": "bbbbbbbbbbb", "title": "Второй"},
+                    ],
+                },
+            }
+        )
+    )
 
 
 class VideoContextTests(unittest.TestCase):
     def test_analysis_starts_with_real_tool_lookup(self):
-        self.assertEqual(video_request("Проанализируй видео про Linux"),
-                         {"report": "daily", "video_id": "Linux", "all_time": True})
+        self.assertEqual(
+            video_request("Проанализируй видео про Linux"),
+            {"report": "daily", "video_id": "Linux", "all_time": True},
+        )
         self.assertIsNone(video_request("привет"))
 
     def test_choice_resumes_original_call_without_search(self):
@@ -47,8 +62,15 @@ class VideoContextTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             context = VideoContext(Path(tmp) / "chat.json", root=Path(tmp))
             result = options(second=True)
-            context.receive({"report": "video-compare", "days": 7, "video_id": "first",
-                             "second_video": "second"}, result)
+            context.receive(
+                {
+                    "report": "video-compare",
+                    "days": 7,
+                    "video_id": "first",
+                    "second_video": "second",
+                },
+                result,
+            )
             args = context.choose("1")
             self.assertEqual(args["video_id"], "ccccccccccc")
             self.assertEqual(args["second_video"], "aaaaaaaaaaa")
@@ -59,8 +81,19 @@ class VideoContextTests(unittest.TestCase):
             first = VideoContext(Path(tmp) / "1.json", root=Path(tmp))
             second = VideoContext(Path(tmp) / "2.json", root=Path(tmp))
             for video in ("aaaaaaaaaaa", "bbbbbbbbbbb"):
-                first.receive({}, decode_result(json.dumps({"schema": 1, "text": "готово",
-                    "videos": [{"id": video, "title": "Название"}], "charts": []})))
+                first.receive(
+                    {},
+                    decode_result(
+                        json.dumps(
+                            {
+                                "schema": 1,
+                                "text": "готово",
+                                "videos": [{"id": video, "title": "Название"}],
+                                "charts": [],
+                            }
+                        )
+                    ),
+                )
             self.assertIn("bbbbbbbbbbb", first.hint())
             self.assertIn("aaaaaaaaaaa", first.hint())
             self.assertEqual(second.hint(), "")

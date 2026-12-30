@@ -10,15 +10,15 @@
 
 Kakapo is an open-source terminal AI agent for Linux and macOS (experimental). Chat with local models through Ollama or LM Studio, or connect Groq, OpenRouter, or another OpenAI-compatible endpoint. Use Kakapo to read project files, run approved commands, and generate YouTube Analytics reports from the command line.
 
-## In honour of the kākāpō
+## Contents
 
-This project is named in honour of the **kākāpō**, a nocturnal, flightless parrot found only in New Zealand. It is the world's heaviest parrot species and is critically endangered.
-
-- **325 birds** in the official count published on **1 September 2026**; source checked on 25 December 2026.
-- The recovery programme began in **1995 with just 51 birds**. In 2026, **90 chicks** joined the official population.
-- Predators, disease and low hatching success still threaten the species. Protected habitats and conservation work are essential to its survival.
-
-[Population update — Department of Conservation](https://www.doc.govt.nz/news/media-releases/2026-media-releases/kakapo-population-reaches-new-milestone/) · [About the bird](https://www.doc.govt.nz/kakapo/) · [Kākāpō Recovery](https://www.doc.govt.nz/our-work/kakapo-recovery/)
+- [Features](#features)
+- [Requirements](#requirements)
+- [Install and run](#install-and-run)
+- [Chat commands](#chat-commands)
+- [YouTube Analytics](#youtube-analytics-setup)
+- [Safety and local data](#safety-and-local-data)
+- [Troubleshooting](#troubleshooting)
 
 ## Demo
 
@@ -51,7 +51,7 @@ Use `./install.sh --no-run` to install without opening the chat. Running the ins
 
 Ollama responses use a 600-second timeout by default. Set `KAKAPO_OLLAMA_TIMEOUT` in seconds for slower local models.
 
-Each launch starts a new chat. Open saved conversations explicitly with `/chat <number>` or `/chats`. Remote API URLs require HTTPS; HTTP is supported only for localhost and loopback IPs.
+The interactive terminal opens the latest saved chat. Start a fresh chat with `/new` or open another conversation with `/chat <number>` or `/chats`. Remote API URLs require HTTPS; HTTP is supported only for localhost and loopback IPs.
 
 Title searches consume YouTube Data API quota. A video link or ID skips the search request. Transient API failures are retried up to twice with backoff.
 
@@ -163,9 +163,12 @@ For another OpenAI-compatible service, configure `KAKAPO_BACKEND=openai`, `KAKAP
 | `/context` | Estimate the size of the prepared chat history and show the response limit |
 | `/max-tokens 2048` | Set the response token limit for this session |
 | `/report-mode compact\|full` | Choose compact or full YouTube report text for model requests |
+| `/image-limit 0–10` | Limit images shown per response. Default: 4. Set `KAKAPO_IMAGE_LIMIT` at launch or change it in chat. |
 | `/image-width <40–120>` | Set chart width in terminal columns, for example `/image-width 90` |
 | `/report [days] [compare]` | Run YouTube Analytics directly. Add `compare` for the previous period. |
 | `/report all` | Report for the full channel history through yesterday |
+| `/report top 28`, `/report traffic 28`, `/report daily 28` | Run an individual report directly |
+| `/report compare 30` | Compare the last 30 complete days with the preceding 30 |
 | `/report formats [days\|all]` | Break down views and engaged views by format, and show channel-wide engagement and subscriber changes |
 | `/new` | Create a chat |
 | `/chats` | Open the saved-chat picker |
@@ -224,29 +227,24 @@ Ask for audience retention using a video link to get `out/retention.csv` and `ou
 
 Use `/report <section> [days|all]` with `subscribed`, `countries`, `devices`, `demographics`, `sharing`, or `playlists`. Demographic percentages cover only the audience for which YouTube returned demographics. YouTube can omit rows in device, country, demographic, and detailed traffic reports, so their totals may differ from channel totals. Ask for concurrent viewers using a livestream link to get `out/livestream.csv` and `out/livestream.png`.
 
+In Full mode, ask Kakapo for a chart based on a report. For example, ask for a pie chart of traffic sources, a bar chart comparing videos, or a line chart of daily views. Kakapo saves the PNG in `out/`.
+
+### Hidden titles and displayed paths
+
+To replace video titles in reports and charts, use `uv run python yt_analytics.py 28 --anonymize` or start Kakapo with `KAKAPO_ANONYMIZE=1`. Labels such as «Видео 1» are consistent within each report. Video IDs, links and metrics remain visible, so this mode hides video titles and the channel name and description.
+
+Displayed paths use `out/…` within the project and `~/…` within your home directory. Title anonymization also applies to reports returned to the AI tool. Existing chats and titles in user prompts remain visible.
+
 ## Safety and local data
 
 - Create an optional `profile.txt` beside `main.py` to personalize responses. Kakapo includes it automatically for local providers. Remote providers receive it only with an explicit `KAKAPO_SHARE_PROFILE=1` opt-in.
-- Kakapo keeps up to six recent text messages per chat in `out/.chats/`, including the final response. The latest request is also saved in `out/.sessions/current.json`.
+- In the interactive terminal Kakapo restores the latest chat and keeps up to 199 text messages per chat in `out/.chats/`. The model receives at most six prior messages.
 - The `write_file` tool only writes inside `out/`.
 - The `read_file` tool normalizes Unicode and blocks secret-like filenames and obvious credential contents.
 - Only a small set of shell commands runs without confirmation. Other commands require approval; commands longer than 700 characters are rejected so no part of a command is hidden in the confirmation. Shell file readers are blocked; use `read_file` or the checked project search. Shell access to protected filenames, file-writing commands, and common script interpreters is blocked. Shell output is capped, and pipelines and redirection are not supported.
 - Chat data, reports, and OAuth files are stored locally. Review `.gitignore` and never commit credentials or API keys.
 
-## Troubleshooting
-
-| Issue | Check |
-| --- | --- |
-| `kakapo: command not found` | Run `~/.local/bin/kakapo` or add `~/.local/bin` to `PATH`. |
-| Ollama does not respond | Check that its service is running and `qwen3:8b` is downloaded. |
-| Groq returns `401` | Check that the key is valid and has no extra characters. Do not post it publicly. |
-| Missing OAuth file or `invalid_client` | Run `/youtube-setup` and check your local Desktop client JSON. |
-| YouTube API is unavailable | Check that both APIs are enabled, OAuth is configured, and Google APIs are reachable from your network. |
-| Images do not appear | Check ImageMagick and terminal image support. |
-
-## License
-
-Kakapo is licensed under the [GNU Affero General Public License v3.0](LICENSE). The software is provided “as is”, without warranty.
+### File access and output handling
 
 Sensitive credential files and directories are blocked for model tools. Other hidden paths,
 configuration files and unfamiliar file types require approval in an interactive terminal;
@@ -280,6 +278,27 @@ Image decoding runs in a separate resource-limited process with an eight-second 
 with DOCTYPE, entities, active content, external references or CSS URLs are rejected. Normal raster
 images and SVGs without these constructs remain supported.
 
-To replace video titles in reports and charts, use `uv run python yt_analytics.py 28 --anonymize` or start Kakapo with `KAKAPO_ANONYMIZE=1`. Labels such as «Видео 1» are consistent within each report. Video IDs, links and metrics remain visible, so this mode hides video titles and the channel name and description.
+## Troubleshooting
 
-Displayed paths use `out/…` within the project and `~/…` within your home directory. Title anonymization also applies to reports returned to the AI tool. Existing chats and titles in user prompts remain visible.
+| Issue | Check |
+| --- | --- |
+| `kakapo: command not found` | Run `~/.local/bin/kakapo` or add `~/.local/bin` to `PATH`. |
+| Ollama does not respond | Check that its service is running and `qwen3:8b` is downloaded. |
+| Groq returns `401` | Check that the key is valid and has no extra characters. Do not post it publicly. |
+| Missing OAuth file or `invalid_client` | Run `/youtube-setup` and check your local Desktop client JSON. |
+| YouTube API is unavailable | Check that both APIs are enabled, OAuth is configured, and Google APIs are reachable from your network. |
+| Images do not appear | Check ImageMagick and terminal image support. |
+
+## In honour of the kākāpō
+
+This project is named in honour of the **kākāpō**, a nocturnal, flightless parrot found only in New Zealand. It is the world's heaviest parrot species and is critically endangered.
+
+- **325 birds** in the official count published on **1 September 2026**; source checked on 25 December 2026.
+- The recovery programme began in **1995 with just 51 birds**. In 2026, **90 chicks** joined the official population.
+- Predators, disease and low hatching success still threaten the species. Protected habitats and conservation work are essential to its survival.
+
+[Population update — Department of Conservation](https://www.doc.govt.nz/news/media-releases/2026-media-releases/kakapo-population-reaches-new-milestone/) · [About the bird](https://www.doc.govt.nz/kakapo/) · [Kākāpō Recovery](https://www.doc.govt.nz/our-work/kakapo-recovery/)
+
+## License
+
+Kakapo is licensed under the [GNU Affero General Public License v3.0](LICENSE). The software is provided “as is”, without warranty.

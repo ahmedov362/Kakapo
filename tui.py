@@ -45,12 +45,14 @@ LOGO = """████    ████  ████████      ███�
 ████    ████  ████    ████  ████    ████  ████    ████  ████            ████████"""
 
 
-CHAT_STYLE = Style.from_dict({
-    "composer": "bg:#243120",
-    "prompt": "bold #c7ef74",
-    "placeholder": "#83977a",
-    "bottom-toolbar": "noreverse #a9ba9d bg:default",
-})
+CHAT_STYLE = Style.from_dict(
+    {
+        "composer": "bg:#243120",
+        "prompt": "bold #c7ef74",
+        "placeholder": "#83977a",
+        "bottom-toolbar": "noreverse #a9ba9d bg:default",
+    }
+)
 
 
 class SharedScreenOutput:
@@ -121,7 +123,7 @@ def show_waiting_history(session, transcript) -> None:
     output.erase_down()
     output.flush()
     # Leave space for the waiting notice and the first line of streamed output.
-    visible = lines[-max(0, size.rows - 2):] if size.rows > 2 else []
+    visible = lines[-max(0, size.rows - 2) :] if size.rows > 2 else []
     if visible:
         sys.stdout.write("\n".join(visible) + "\n")
     Console().print("Ожидаю ответ…", style="dim")
@@ -146,13 +148,16 @@ def dock_chat_prompt(session, transcript: deque):
             and container.content.style == "class:bottom-toolbar"
         ):
             container.filter &= Condition(lambda: app.output.get_size().rows >= 3)
-    composer = HSplit([
-        ConditionalContainer(
-            Window(height=1),
-            ~is_done & Condition(lambda: app.output.get_size().rows >= 6),
-        ),
-        app.layout.container,
-    ], style="class:composer")
+    composer = HSplit(
+        [
+            ConditionalContainer(
+                Window(height=1),
+                ~is_done & Condition(lambda: app.output.get_size().rows >= 6),
+            ),
+            app.layout.container,
+        ],
+        style="class:composer",
+    )
 
     def composer_height():
         size = app.output.get_size()
@@ -160,7 +165,15 @@ def dock_chat_prompt(session, transcript: deque):
         return Dimension.exact(min(height, size.rows))
 
     def history_text():
-        nonlocal rendered_width, rendered_entry, lines, offset, visible_start, anchor, cursor, dragging
+        nonlocal \
+            rendered_width, \
+            rendered_entry, \
+            lines, \
+            offset, \
+            visible_start, \
+            anchor, \
+            cursor, \
+            dragging
         size = app.output.get_size()
         latest = transcript[-1] if transcript else None
         # A new prompt starts at the latest message. Width changes reflow
@@ -186,14 +199,22 @@ def dock_chat_prompt(session, transcript: deque):
                 highlighted.append(("", "\n"))
             column = 0
             for style, text in fragments:
-                start = min(len(text), max(0, first[1] - column)) if row == first[0] else 0
-                stop = min(len(text), max(0, last[1] - column)) if row == last[0] else len(text)
+                start = (
+                    min(len(text), max(0, first[1] - column)) if row == first[0] else 0
+                )
+                stop = (
+                    min(len(text), max(0, last[1] - column))
+                    if row == last[0]
+                    else len(text)
+                )
                 if first[0] <= row <= last[0] and start < stop:
-                    highlighted.extend([
-                        (style, text[:start]),
-                        (style + " reverse", text[start:stop]),
-                        (style, text[stop:]),
-                    ])
+                    highlighted.extend(
+                        [
+                            (style, text[:start]),
+                            (style + " reverse", text[start:stop]),
+                            (style, text[stop:]),
+                        ]
+                    )
                 else:
                     highlighted.append((style, text))
                 column += len(text)
@@ -213,6 +234,7 @@ def dock_chat_prompt(session, transcript: deque):
                 scroll_history(-3)
                 return None
             return original(event)
+
         return handle
 
     for container in walk(composer):
@@ -228,36 +250,58 @@ def dock_chat_prompt(session, transcript: deque):
                 scroll_history(3)
             elif mouse_event.event_type == MouseEventType.SCROLL_DOWN:
                 scroll_history(-3)
-            elif mouse_event.event_type == MouseEventType.MOUSE_DOWN and mouse_event.button == MouseButton.LEFT:
+            elif (
+                mouse_event.event_type == MouseEventType.MOUSE_DOWN
+                and mouse_event.button == MouseButton.LEFT
+            ):
                 anchor = cursor = point
                 dragging = True
-            elif dragging and mouse_event.event_type in {MouseEventType.MOUSE_MOVE, MouseEventType.MOUSE_UP}:
+            elif dragging and mouse_event.event_type in {
+                MouseEventType.MOUSE_MOVE,
+                MouseEventType.MOUSE_UP,
+            }:
                 cursor = point
                 dragging = mouse_event.event_type != MouseEventType.MOUSE_UP
             else:
                 return NotImplemented
             return None
 
-    @session.key_bindings.add("c-c", filter=Condition(lambda: anchor is not None and anchor != cursor))
+    @session.key_bindings.add(
+        "c-c", filter=Condition(lambda: anchor is not None and anchor != cursor)
+    )
     def copy_history(event):
         nonlocal anchor, cursor
         first, last = sorted((anchor, cursor))
         selected = []
         for row in range(first[0], min(last[0] + 1, len(lines))):
             text = fragment_list_to_text(to_formatted_text(ANSI(lines[row])))
-            selected.append(text[first[1] if row == first[0] else 0:last[1] if row == last[0] else None])
+            selected.append(
+                text[
+                    first[1] if row == first[0] else 0 : last[1]
+                    if row == last[0]
+                    else None
+                ]
+            )
         text = "\n".join(selected)
         event.app.clipboard.set_text(text)
         wayland = os.environ.get("WAYLAND_DISPLAY") and shutil.which("wl-copy")
         x11 = os.environ.get("DISPLAY") and shutil.which("xclip")
-        command = [wayland] if wayland else [x11, "-selection", "clipboard"] if x11 else None
+        command = (
+            [wayland] if wayland else [x11, "-selection", "clipboard"] if x11 else None
+        )
         copied = False
         if command:
             try:
-                subprocess.run(command, input=text.encode(), stdout=subprocess.DEVNULL,
-                               stderr=subprocess.DEVNULL, check=True, timeout=1)
+                subprocess.run(
+                    command,
+                    input=text.encode(),
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    check=True,
+                    timeout=1,
+                )
                 copied = True
-            except (OSError, subprocess.SubprocessError):
+            except OSError, subprocess.SubprocessError:
                 pass
         if not copied:
             encoded = b64encode(text.encode()).decode("ascii")
@@ -278,17 +322,22 @@ def dock_chat_prompt(session, transcript: deque):
         session.mouse_support = not session.mouse_support
         event.app.invalidate()
 
-    app.layout.container = HSplit([
-        Window(HistoryControl(history_text, show_cursor=False), wrap_lines=False),
-        HSplit([composer], height=composer_height),
-    ])
+    app.layout.container = HSplit(
+        [
+            Window(HistoryControl(history_text, show_cursor=False), wrap_lines=False),
+            HSplit([composer], height=composer_height),
+        ]
+    )
     return inline_layout
 
-_menu_style = Style.from_dict({
-    "frame.border": "#708b53",
-    "selected-option": "bold #c7ef74",
-    "bottom-toolbar": "noreverse #cad5c2 bg:#243120",
-})
+
+_menu_style = Style.from_dict(
+    {
+        "frame.border": "#708b53",
+        "selected-option": "bold #c7ef74",
+        "bottom-toolbar": "noreverse #cad5c2 bg:#243120",
+    }
+)
 _menu_keys = KeyBindings()
 
 # Keep the normal chat view quiet. These flags are changed by slash commands.
@@ -314,10 +363,12 @@ def confirm_command(command: str, directory: Path, note: str = "") -> bool:
 
     safe_command = plain_text(command)
     if len(safe_command) > 700:
-        Console().print(Text(
-            "Команда длиннее 700 символов. Подтверждение отменено: разбей её на более короткие команды.",
-            style="yellow",
-        ))
+        Console().print(
+            Text(
+                "Команда длиннее 700 символов. Подтверждение отменено: разбей её на более короткие команды.",
+                style="yellow",
+            )
+        )
         return False
     title = [
         ("bold", "Разрешить запуск команды?\n"),
@@ -336,30 +387,49 @@ def confirm_command(command: str, directory: Path, note: str = "") -> bool:
             key_bindings=_menu_keys,
             bottom_toolbar=" ↑/↓ Выбор · Enter Подтвердить · Esc Отмена ",
         ).prompt()
-    except (EOFError, KeyboardInterrupt):
+    except EOFError, KeyboardInterrupt:
         return False
 
 
 def show_banner(backend: str, model: str):
     console = Console()
     details = Text.assemble(
-        (plain_text(backend), "green"), " · ", (plain_text(model), "bold"), "\n",
-        ("Рабочая папка: ", "dim"), plain_text(display_path(Path(__file__).resolve().parent)), "\n",
-        ("/help", "bold green"), " — команды чата",
+        (plain_text(backend), "green"),
+        " · ",
+        (plain_text(model), "bold"),
+        "\n",
+        ("Рабочая папка: ", "dim"),
+        plain_text(display_path(Path(__file__).resolve().parent)),
+        "\n",
+        ("/help", "bold green"),
+        " — команды чата",
     )
     if console.width > max(map(len, LOGO.splitlines())):
         details = Text.assemble((LOGO, "bold green"), "\n\n", details)
     banner = Padding(
-        Panel(details, title="Kakapo", title_align="left", border_style="green", expand=False),
-        (0, 1, 0, 0), expand=False,
+        Panel(
+            details,
+            title="Kakapo",
+            title_align="left",
+            border_style="green",
+            expand=False,
+        ),
+        (0, 1, 0, 0),
+        expand=False,
     )
     console.print(banner)
     return banner
 
 
 def select_chat(current: Path) -> Path | None:
-    paths = {current, *(current.parent / name for name in storage.list_directory(current.parent)
-                        if name.startswith("chat_") and name.endswith(".json"))}
+    paths = {
+        current,
+        *(
+            current.parent / name
+            for name in storage.list_directory(current.parent)
+            if name.startswith("chat_") and name.endswith(".json")
+        ),
+    }
     ids = {p: p.stem.removeprefix("chat_") for p in paths}
     ordered = sorted(paths, key=lambda p: (len(ids[p]), ids[p]))
     options = [
@@ -371,37 +441,50 @@ def select_chat(current: Path) -> Path | None:
             print(label)
         return None
     try:
-        return TransientChoice(
-            message="Переключиться в чат",
-            options=options,
-            default=current,
-            style=_menu_style,
-            key_bindings=_menu_keys,
-            show_frame=~is_done,
-            bottom_toolbar=" ↑/↓ Выбор · Enter Открыть · Esc Назад ",
-        ).prompt() or None
-    except (EOFError, KeyboardInterrupt):
+        return (
+            TransientChoice(
+                message="Переключиться в чат",
+                options=options,
+                default=current,
+                style=_menu_style,
+                key_bindings=_menu_keys,
+                show_frame=~is_done,
+                bottom_toolbar=" ↑/↓ Выбор · Enter Открыть · Esc Назад ",
+            ).prompt()
+            or None
+        )
+    except EOFError, KeyboardInterrupt:
         return None
 
 
 def show_tool_call(name: str, arguments, round_number: int) -> None:
     if DEBUG and not VERBOSE:
-        show_notice(Text(
-            plain_text(f"  ◆ {name} · шаг {round_number}"), style="dim",
-        ))
+        show_notice(
+            Text(
+                plain_text(f"  ◆ {name} · шаг {round_number}"),
+                style="dim",
+            )
+        )
         return
     if not VERBOSE:
         return
-    if name == "shell" and isinstance(arguments, dict) and isinstance(arguments.get("command"), str):
+    if (
+        name == "shell"
+        and isinstance(arguments, dict)
+        and isinstance(arguments.get("command"), str)
+    ):
         preview = plain_text(arguments["command"]).replace("\n", "\\n")
     else:
         preview = plain_text(json.dumps(arguments, ensure_ascii=False))
     if len(preview) > 800:
         preview = preview[:799] + "…"
-    show_notice(Text.assemble(
-        (f"  ◆ {plain_text(name)}", "bold green"), (f"  ·  шаг {round_number}", "dim"),
-        ("\n    " + preview, "dim"),
-    ))
+    show_notice(
+        Text.assemble(
+            (f"  ◆ {plain_text(name)}", "bold green"),
+            (f"  ·  шаг {round_number}", "dim"),
+            ("\n    " + preview, "dim"),
+        )
+    )
 
 
 def show_tool_result(result: str) -> None:
@@ -411,27 +494,45 @@ def show_tool_result(result: str) -> None:
     lines = preview.splitlines()
     excerpt = "\n    ".join(lines[:12])
     truncated = len(lines) > 12 or len(excerpt) > 1600
-    show_notice(Text.assemble(
-        ("  ↳ ", "green"), excerpt[:1600] or "(пустой вывод)",
-        ("…" if truncated else "", "dim"),
-    ))
+    show_notice(
+        Text.assemble(
+            ("  ↳ ", "green"),
+            excerpt[:1600] or "(пустой вывод)",
+            ("…" if truncated else "", "dim"),
+        )
+    )
 
 
 def show_chat_message(message: str, *, display: bool = True):
-    panel = Padding(Panel(
-        Text(plain_text(message)), title="Вы", title_align="left",
-        border_style="green", width=72, expand=False,
-    ), (0, 1, 0, 0), expand=False)
+    panel = Padding(
+        Panel(
+            Text(plain_text(message)),
+            title="Вы",
+            title_align="left",
+            border_style="green",
+            width=72,
+            expand=False,
+        ),
+        (0, 1, 0, 0),
+        expand=False,
+    )
     if display:
         Console().print(panel)
     return panel
 
 
 def render_answer(message: str) -> Padding:
-    return Padding(Panel(
-        Markdown(plain_text(message)),
-        title="Kakapo", title_align="left", border_style="green", width=88,
-    ), (0, 1, 0, 0), expand=False)
+    return Padding(
+        Panel(
+            Markdown(plain_text(message)),
+            title="Kakapo",
+            title_align="left",
+            border_style="green",
+            width=88,
+        ),
+        (0, 1, 0, 0),
+        expand=False,
+    )
 
 
 def show_stats(console: Console, elapsed: float, completion_tokens: int | None) -> None:
@@ -447,10 +548,14 @@ def show_debug(provider: str, elapsed: float, status: int | None = None) -> None
     if not DEBUG:
         return
     http = f"HTTP {status}" if isinstance(status, int) else "HTTP status недоступен"
-    show_notice(Text(
-        plain_text(f"[debug] {http} · Latency: {elapsed * 1000:.0f}ms · Provider: {provider}"),
-        style="dim",
-    ))
+    show_notice(
+        Text(
+            plain_text(
+                f"[debug] {http} · Latency: {elapsed * 1000:.0f}ms · Provider: {provider}"
+            ),
+            style="dim",
+        )
+    )
 
 
 def set_output_mode(*, verbose: bool | None = None, debug: bool | None = None) -> None:
