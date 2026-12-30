@@ -34,7 +34,7 @@
         <p>Общайся с локальными и облачными моделями, работай с файлами проекта и собирай отчёты YouTube Analytics из терминала.</p>
         <div class="actions">
           <a class="button" href="#install">Установить Kakapo</a>
-          <a class="secondary" href="https://github.com/kakapo-agent/Kakapo/releases/latest">Последний релиз · v2.6.2</a>
+          <a class="secondary" href="https://github.com/kakapo-agent/Kakapo/releases/latest">Последний релиз · v2.6.3</a>
         </div>
       </div>
       <img class="screen hero-screen" src="kakapo-cli.png" width="1920" height="1200" alt="Чат Kakapo в терминале Linux">
@@ -100,6 +100,8 @@ bash install.sh --lite</code></pre>
       <img class="screen" src="youtube-analytics.png" width="1920" height="1200" loading="lazy" alt="Отчёт YouTube Analytics в терминале Kakapo">
     </section>
     <div class="visually-hidden" id="copy-status" role="status"></div>
+      <p><strong>Скрыть названия видео.</strong> Запусти <code>KAKAPO_ANONYMIZE=1 kakapo</code> или собери отчёт командой <code>uv run python yt_analytics.py 28 --anonymize</code>. В тексте, графиках и отчёте для ИИ используются метки «Видео 1», «Видео 2». ID, ссылки, данные канала и старые сообщения сохраняются. Нумерация действует в пределах отчёта.</p>
+      <p>Пути к файлам отображаются как <code>out/…</code> внутри проекта и <code>~/…</code> в домашнем каталоге.</p>
   </main>
   <footer class="wrap bottom">
     <a href="https://github.com/kakapo-agent/Kakapo">Kakapo на GitHub</a>

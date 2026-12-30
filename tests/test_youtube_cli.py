@@ -11,7 +11,7 @@ class YoutubeCliTests(unittest.TestCase):
     def test_bad_days_and_corrupted_token(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            for name in ("yt_analytics.py", "sessions_update.py", "storage.py", "terminal_text.py", "oauth_config.py", "analytics_protocol.py"):
+            for name in ("yt_analytics.py", "path_display.py", "sessions_update.py", "storage.py", "terminal_text.py", "oauth_config.py", "analytics_protocol.py"):
                 shutil.copy(name, root / name)
             (root / "out").mkdir()
             (root / "out/token.json").write_text("{invalid", encoding="utf-8")

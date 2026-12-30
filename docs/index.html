@@ -35,7 +35,7 @@
         <p>Chat with local or cloud models, work with project files, and generate YouTube Analytics reports from the command line.</p>
         <div class="actions">
           <a class="button" href="#install">Install Kakapo</a>
-          <a class="secondary" href="https://github.com/kakapo-agent/Kakapo/releases/latest">Latest release · v2.6.2</a>
+          <a class="secondary" href="https://github.com/kakapo-agent/Kakapo/releases/latest">Latest release · v2.6.3</a>
         </div>
       </div>
       <img class="screen hero-screen" src="kakapo-cli.png" width="1920" height="1200" alt="Kakapo chat running in a Linux terminal">
@@ -101,6 +101,8 @@ bash install.sh --lite</code></pre>
       <img class="screen" src="youtube-analytics.png" width="1920" height="1200" loading="lazy" alt="Kakapo YouTube Analytics report in the terminal">
     </section>
     <div class="visually-hidden" id="copy-status" role="status"></div>
+      <p><strong>Hide video titles.</strong> Start <code>KAKAPO_ANONYMIZE=1 kakapo</code> or run <code>uv run python yt_analytics.py 28 --anonymize</code>. Text, charts and reports returned to the AI use labels such as «Видео 1». IDs, links, channel information and existing messages remain visible. Numbering applies within each report.</p>
+      <p>File paths appear as <code>out/…</code> within the project and <code>~/…</code> within your home directory.</p>
   </main>
   <footer class="wrap bottom">
     <a href="https://github.com/kakapo-agent/Kakapo">Kakapo on GitHub</a>

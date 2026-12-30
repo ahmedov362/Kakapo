@@ -45,7 +45,7 @@ def download_directories() -> tuple[Path, ...]:
 
 
 def import_downloaded_client(destination: Path, *, root: Path) -> tuple[bool, list[str]]:
-    """Copy the only suitable Desktop client, returning candidate names."""
+    """Copy the only suitable Desktop client, returning candidate paths."""
     try:
         destination.lstat()
     except FileNotFoundError:

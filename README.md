@@ -279,3 +279,7 @@ Image decoding runs in a separate resource-limited process with an eight-second 
 10 MiB input, 20 megapixels and 8192 pixels per side. Animated files use the first frame. SVG files
 with DOCTYPE, entities, active content, external references or CSS URLs are rejected. Normal raster
 images and SVGs without these constructs remain supported.
+
+To replace video titles in reports and charts, use `uv run python yt_analytics.py 28 --anonymize` or start Kakapo with `KAKAPO_ANONYMIZE=1`. Labels such as «Видео 1» are consistent within each report. Video IDs, links, channel information and metrics remain visible, so this mode hides video titles only.
+
+Displayed paths use `out/…` within the project and `~/…` within your home directory. Title anonymization also applies to reports returned to the AI tool. Existing chats and titles in user prompts remain visible.

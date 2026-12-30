@@ -33,6 +33,7 @@ from rich.panel import Panel
 from rich.text import Text
 
 import storage
+from path_display import display_path
 from terminal_text import plain_text
 
 LOGO = """████    ████  ████████      ████    ████    ████████    ██████████      ████████
@@ -343,7 +344,7 @@ def show_banner(backend: str, model: str):
     console = Console()
     details = Text.assemble(
         (plain_text(backend), "green"), " · ", (plain_text(model), "bold"), "\n",
-        ("Рабочая папка: ", "dim"), plain_text(Path(__file__).resolve().parent), "\n",
+        ("Рабочая папка: ", "dim"), plain_text(display_path(Path(__file__).resolve().parent)), "\n",
         ("/help", "bold green"), " — команды чата",
     )
     if console.width > max(map(len, LOGO.splitlines())):

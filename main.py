@@ -33,6 +33,7 @@ from oauth_config import (
     YOUTUBE_SETUP_URL,
     import_downloaded_client,
 )
+from path_display import display_path
 from security import (
     CONFIG_KEYS,
     load_provider_config,
@@ -394,7 +395,7 @@ def main():
     def display_image(path, png_bytes, width):
         if any(queued_data == png_bytes for _, queued_data, _ in pending_images):
             return "Изображение уже добавлено к текущему ответу."
-        transcript.append(f"Изображение: {plain_text(path)}")
+        transcript.append(f"Изображение: {plain_text(display_path(path, project_root=tools.BASE_DIR))}")
         pending_images.append((path, png_bytes, width))
         return "Изображение будет показано в терминале."
 
@@ -421,7 +422,7 @@ def main():
                 try:
                     status = tools.draw_terminal_image(path, data, width)
                 except Exception:  # noqa: BLE001 — сбой графического протокола не должен закрывать чат
-                    status = f"Не удалось показать изображение. Файл: {path}"
+                    status = f"Не удалось показать изображение. Файл: {display_path(path, project_root=tools.BASE_DIR)}"
                 if status != "Картинка успешно выведена":
                     print(status)
             pending_images.clear()

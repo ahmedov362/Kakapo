@@ -25,6 +25,7 @@ from analytics_protocol import (
     decode_result,
 )
 from bounded_process import OutputLimitExceeded, run_bounded
+from path_display import display_path
 from tui import confirm_command
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -61,7 +62,7 @@ def draw_terminal_image(path, png_bytes, width=None):
 
         image = AutoImage(pil_img, width=max(1, min(requested_width, terminal.columns - 1)))
         if not isinstance(image, GraphicsImage):
-            return f"Терминал не поддерживает встроенные изображения. Файл: {path}"
+            return f"Терминал не поддерживает встроенные изображения. Файл: {display_path(path, project_root=BASE_DIR)}"
         max_height = max(1, terminal.lines - 8)
         if image.rendered_height > max_height:
             image.height = max_height
@@ -71,7 +72,9 @@ def draw_terminal_image(path, png_bytes, width=None):
 
 
 def show_any_image(path: str | Path, width: int | None = None) -> str:
-    """Выводит картинку любого формата (включая SVG) в терминал.
+    """Показывает поддерживаемое изображение в графическом терминале.
+
+    Декодирование ограничено размером и временем; небезопасный SVG отклоняется.
 
     Args:
         path: путь к картинке (с ~, относительный или абсолютный)
@@ -84,9 +87,9 @@ def show_any_image(path: str | Path, width: int | None = None) -> str:
         file_path = checked_read_path(path)
 
         if not file_path.exists():
-            return f"Ошибка: файл не найден ({file_path})"
+            return f"Ошибка: файл не найден ({display_path(file_path, project_root=BASE_DIR)})"
 
-        unavailable = f"Просмотр изображения в этом терминале недоступен. Файл: {file_path.resolve()}"
+        unavailable = f"Просмотр изображения в этом терминале недоступен. Файл: {display_path(file_path, project_root=BASE_DIR)}"
         display = image_display.get()
         if not sys.stdout.isatty() or not (
             os.environ.get("KITTY_WINDOW_ID") or os.environ.get("TERM") == "xterm-kitty"
@@ -114,7 +117,7 @@ def show_any_image(path: str | Path, width: int | None = None) -> str:
     except subprocess.TimeoutExpired:
         return "Декодирование изображения остановлено по таймауту. Панель чата продолжает работать."
     except FileNotFoundError:
-        return f"Ошибка: файл не найден ({path})"
+        return f"Ошибка: файл не найден ({display_path(path, project_root=BASE_DIR)})"
     except PermissionError:
         return "Отказано в доступе"
     except Exception as e:  # noqa: BLE001 — граница сторонних библиотек изображений
@@ -344,7 +347,12 @@ def yt_analytics(
     all_time: bool = False,
     traffic_source: str | None = None,
 ) -> str:
-    """Возвращает отчёт YouTube Analytics для анализа моделью."""
+    """Возвращает отчёт авторизованного канала для анализа моделью.
+
+    OAuth-вход выполняется вручную через /report. В Lite доступны таблицы и CSV,
+    в Full также PNG. KAKAPO_ANONYMIZE=1 заменяет названия видео согласованными
+    метками в пределах отчёта; ID, ссылки и сведения канала сохраняются.
+    """
     sections = {"overview", "channel", "top", "traffic", "daily", "compare", "video-compare", "formats", "retention", "traffic-detail", "livestream", *AUDIENCE_SECTIONS}
     if report == "overview" and video_id:
         report = "video-compare" if second_video else "daily"
@@ -422,7 +430,7 @@ def yt_analytics(
 def write_file(path: str, content: str, mode: Literal["w", "a"] = "w") -> str:
     """Записывает или дозаписывает текст в файл.
 
-    РАЗРЕШЕНО писать ТОЛЬКО в /out/.
+    РАЗРЕШЕНО писать ТОЛЬКО в out/ внутри проекта.
     Любой другой путь — отказ. Создает родительские папки при необходимости.
 
     Args:
@@ -511,7 +519,7 @@ def shell(command: str) -> str:
     Вывод усекается до 2000 символов. Выполняется из папки Kakapo/.
 
     Args:
-        command: строка с командой, например "ls" или "cat README.md"
+        command: строка с командой, например "ls" или "grep -r TODO ."
 
     Returns:
         вывод команды, либо сообщение об отказе/ошибке

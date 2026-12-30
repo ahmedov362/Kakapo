@@ -7,6 +7,8 @@
 - scope youtube.readonly (при первом запуске откроется браузер для подтверждения)
 - включённый VPN до googleapis.com
 
+--anonymize или KAKAPO_ANONYMIZE=1 скрывает названия видео в выводе.
+ID, ссылки и сведения канала сохраняются.
 Аргумент: N — число дней (по умолчанию 28). Для всей истории используй --all-time.
 """
 import argparse
@@ -38,6 +40,7 @@ from oauth_config import (
     YOUTUBE_SETUP_URL,
     canonical_google_client_config,
 )
+from path_display import display_path
 from sessions_update import atomic_write_json
 from terminal_text import one_line
 from terminal_text import safe_print as print
@@ -100,7 +103,19 @@ def run_report(metadata, argv):
     parser.add_argument("--no-browser", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--compare", action="store_true", help="Сравнить с предыдущим периодом")
     parser.add_argument("--show-chart", action="store_true", help="Показать свежий график в терминале")
+    parser.add_argument("--anonymize", action="store_true",
+                        default=os.environ.get("KAKAPO_ANONYMIZE") == "1",
+                        help="Заменять названия видео на Видео 1, Видео 2 и далее")
     args = parser.parse_args(argv)
+    video_labels = {}
+
+    def video_title(video_id, title):
+        if not args.anonymize:
+            return one_line(title, 200)
+        if video_id not in video_labels:
+            video_labels[video_id] = f"Видео {len(video_labels) + 1}"
+        return video_labels[video_id]
+
 
     end_date = date.today() - timedelta(days=1)
     if args.all_time and (args.compare or args.section == "video-compare"):
@@ -235,7 +250,7 @@ def run_report(metadata, argv):
         plt.tight_layout()
         save_chart(path)
         plt.close()
-        print(f"График: {path}")
+        print(f"График: {display_path(path, project_root=BASE_DIR)}")
         if args.show_chart:
             from tools import show_any_image
 
@@ -310,7 +325,7 @@ def run_report(metadata, argv):
         print_table(table[:25], list(table[0]))
         if len(table) > 25:
             print(f"Показаны первые 25 строк из {len(table)}. Все полученные строки в CSV.")
-        print(f"CSV: {path}")
+        print(f"CSV: {display_path(path, project_root=BASE_DIR)}")
         return
 
     if args.section == "formats":
@@ -332,7 +347,7 @@ def run_report(metadata, argv):
                 )
             csv_path = HERE / "content_formats.csv"
             save_table(dated(formats), csv_path)
-            print(f"Разбивка сохранена: {csv_path}")
+            print(f"Разбивка сохранена: {display_path(csv_path, project_root=BASE_DIR)}")
         print("engagedViews и views считаются по-разному. Данные по форматам доступны с 2019 года.")
 
         print("\n=== ВОВЛЕЧЕНИЕ И ПОДПИСКИ ПО КАНАЛУ ===")
@@ -387,16 +402,16 @@ def run_report(metadata, argv):
             for r in videos:
                 vid = str(r["video"])
                 d = det_map.get(vid, {})
-                title = one_line(d.get("snippet", {}).get("title", vid), 200)
+                title = video_title(vid, d.get("snippet", {}).get("title", vid))
                 total_views = d.get("statistics", {}).get("viewCount", "?")
                 print(f"- {title}")
                 print(f"    за период: {int(r['views'])} пр. | {int(r['estimatedMinutesWatched'])} мин | среднее {int(r['averageViewDuration'])}с | всего: {total_views} | https://youtu.be/{vid}")
             save_table(videos, HERE / "top_videos.csv")
-            print(f"Топ сохранён: {HERE / 'top_videos.csv'}")
+            print(f"Топ сохранён: {display_path(HERE / 'top_videos.csv', project_root=BASE_DIR)}")
             if full:
                 video_ids = [str(row["video"]) for row in videos]
                 titles, font = chart_labels(
-                    (det_map.get(video_id, {}).get("snippet", {}).get("title", video_id), video_id)
+                    (video_title(video_id, det_map.get(video_id, {}).get("snippet", {}).get("title", video_id)), video_id)
                     for video_id in video_ids
                 )
                 plt.figure(figsize=(9, max(4, len(videos) * 0.45)))
@@ -409,7 +424,7 @@ def run_report(metadata, argv):
                 top_chart = HERE / "top_videos.png"
                 save_chart(top_chart)
                 plt.close()
-                print(f"График: {top_chart}")
+                print(f"График: {display_path(top_chart, project_root=BASE_DIR)}")
         else:
             print("Просмотров за период нет (или данные ещё не выгрузились, до 72ч).")
 
@@ -462,6 +477,7 @@ def run_report(metadata, argv):
         exact = [candidate for candidate in candidates if query and candidate[0] == query]
         if len(exact) == 1:
             _, video_id, title = exact[0]
+            title = video_title(video_id, title)
             metadata["videos"].append({"id": video_id, "title": title})
             print(f"Видео: {title} — https://youtu.be/{video_id}")
             return video_id
@@ -469,9 +485,9 @@ def run_report(metadata, argv):
             print("Не выбрал ролик: точного совпадения названия нет или оно неоднозначно. Выбери ссылку:")
             metadata["selection"] = {"field": metadata["selection_field"],
                                      "resolved_video": metadata.get("resolved_video"),
-                                     "choices": [{"id": item[1], "title": item[2]} for item in (exact or candidates)[:8]]}
+                                     "choices": [{"id": item[1], "title": video_title(item[1], item[2])} for item in (exact or candidates)[:8]]}
             for index, (_, video_id, title) in enumerate((exact or candidates)[:8], 1):
-                print(f"{index}. {title} — https://youtu.be/{video_id}")
+                print(f"{index}. {video_title(video_id, title)} — https://youtu.be/{video_id}")
         else:
             print("На подключённом канале ничего не найдено. Уточни название или пришли ссылку.")
         return None
@@ -488,7 +504,7 @@ def run_report(metadata, argv):
                 print("YouTube не вернул данные этого видео.")
                 return
             snippet = details[0]["snippet"]
-            title = one_line(snippet.get("title", video_id), 200)
+            title = video_title(video_id, snippet.get("title", video_id))
             metadata["videos"].append({"id": video_id, "title": title})
             print(f"Видео: {title} — https://youtu.be/{video_id}")
             if args.all_time:
@@ -515,7 +531,7 @@ def run_report(metadata, argv):
             peaks = [row["peakConcurrentViewers"] for row in table]
             print(f"Пиковое число одновременных зрителей в полученных данных: {max(peaks)}")
             print(f"Среднее по доступным позициям: {fmean(averages):.1f}")
-            print(f"CSV: {path}")
+            print(f"CSV: {display_path(path, project_root=BASE_DIR)}")
             if full:
                 plt.figure(figsize=(9, 4))
                 plt.plot(positions, averages, label="Среднее за позицию")
@@ -576,7 +592,7 @@ def run_report(metadata, argv):
                     row[dimension] = "'" + row[dimension]
             csv_path = HERE / "traffic_detail.csv"
             save_table(dated(table, trafficSourceType=args.traffic_source), csv_path)
-        print(f"CSV: {csv_path}")
+        print(f"CSV: {display_path(csv_path, project_root=BASE_DIR)}")
         return
 
     if args.section == "video-compare":
@@ -622,7 +638,7 @@ def run_report(metadata, argv):
                 "video_a_views": a_views, "video_b_views": b_views,
                 "video_a_minutes": a_minutes, "video_b_minutes": b_minutes,
             })
-        names = {item["id"]: one_line(item["snippet"]["title"], 200) for item in details.get("items", [])}
+        names = {item["id"]: video_title(item["id"], item["snippet"]["title"]) for item in details.get("items", [])}
         save_table(table, HERE / "video_comparison.csv")
         for video_id, column in ((video_a, "video_a"), (video_b, "video_b")):
             views = sum(row[f"{column}_views"] for row in table)
@@ -651,7 +667,7 @@ def run_report(metadata, argv):
                 print("YouTube не вернул данные этого видео.")
                 sys.exit(0)
             snippet = details[0]["snippet"]
-            title = one_line(snippet["title"], 200)
+            title = video_title(video_id, snippet["title"])
             published = one_line(snippet["publishedAt"], 40)
             print(f"Опубликовано (YouTube): {published}")
             if args.all_time:
@@ -690,7 +706,7 @@ def run_report(metadata, argv):
             table = records(response, ("day", "views", "estimatedMinutesWatched"))
             path = HERE / "daily_analytics.csv"
             save_table(table, path)
-            print(f"Таблица: {path}")
+            print(f"Таблица: {display_path(path, project_root=BASE_DIR)}")
             if full:
                 pd.DataFrame(table).set_index("day")["views"].plot(
                     figsize=(9, 5), xlabel="Дата", ylabel="Просмотры", title=f"Просмотры по дням: {start} .. {end}",
@@ -745,7 +761,7 @@ def run_report(metadata, argv):
                 dict(row, currentStart=start, currentEnd=end, previousStart=previous_start_iso, previousEnd=previous_end_iso)
                 for row in rows
             ], path)
-            print(f"CSV: {path}")
+            print(f"CSV: {display_path(path, project_root=BASE_DIR)}")
 
         def report_rows(first_day, last_day, metrics, dimension=None):
             options = {"dimensions": dimension} if dimension else {}
