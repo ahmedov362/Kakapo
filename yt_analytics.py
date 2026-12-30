@@ -377,8 +377,8 @@ def run_report(metadata, argv):
             it = items[0]
             sn, st = it["snippet"], it["statistics"]
             print("\n=== КАНАЛ ===")
-            print(f"Название: {one_line(sn.get('title', ''), 200)}")
-            desc = one_line(sn.get("description") or "", 400)
+            print(f"Название: {'Канал' if args.anonymize else one_line(sn.get('title', ''), 200)}")
+            desc = "скрыто" if args.anonymize else one_line(sn.get("description") or "", 400)
             print(f"Описание: {desc[:400] or '(пусто)'}")
             print(f"Создан: {(sn.get('publishedAt') or '')[:10]}")
             print(f"Канал: https://www.youtube.com/channel/{it.get('id')}")

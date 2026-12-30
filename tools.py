@@ -351,7 +351,7 @@ def yt_analytics(
 
     OAuth-вход выполняется вручную через /report. В Lite доступны таблицы и CSV,
     в Full также PNG. KAKAPO_ANONYMIZE=1 заменяет названия видео согласованными
-    метками в пределах отчёта; ID, ссылки и сведения канала сохраняются.
+    метками в пределах отчёта; ID и ссылки сохраняются.
     """
     sections = {"overview", "channel", "top", "traffic", "daily", "compare", "video-compare", "formats", "retention", "traffic-detail", "livestream", *AUDIENCE_SECTIONS}
     if report == "overview" and video_id:
