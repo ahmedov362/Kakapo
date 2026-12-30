@@ -92,3 +92,13 @@ a:focus-visible, .copy:focus-visible { outline: 2px solid var(--accent); outline
 .report-images { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
 .report-images a { min-width: 0; cursor: zoom-in; }
 @media (max-width: 600px) { .report-images { grid-template-columns: 1fr; } }
+
+main > .install { margin-block: 2rem; }
+.features { margin-bottom: 3rem; }
+.sharing h2 { margin-bottom: 1.25rem; }
+.sharing p { max-width: 75ch; }
+details { margin-block: 1.5rem; border-top: 1px solid var(--line); padding-top: 1rem; }
+summary { cursor: pointer; color: var(--text); font-weight: 650; }
+.report { align-items: start; scroll-margin-top: 2rem; }
+.hero-screen { animation: none; }
+.hero-screen:hover { transform: none; }

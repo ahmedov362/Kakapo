@@ -15,7 +15,7 @@
   <meta property="og:image" content="https://kakapo-agent.github.io/Kakapo/kakapo-banner.jpg">
   <meta property="og:type" content="website">
   <link rel="icon" href="kakapo_logo.jpg">
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=5">
   <script src="copy.js?v=3" defer></script>
 </head>
 <body>
@@ -23,6 +23,7 @@
     <a class="brand" href="./"><img src="kakapo_logo.jpg" width="36" height="36" alt="">Kakapo</a>
     <nav aria-label="Main navigation">
       <a href="#install">Install</a>
+      <a href="#report">YouTube</a>
       <a href="#termux">Termux</a>
       <a href="https://github.com/kakapo-agent/Kakapo">GitHub</a>
       <a class="language-link" href="ru.html" hreflang="ru" lang="ru">Русский</a>
@@ -40,6 +41,11 @@
       </div>
       <img class="screen hero-screen" src="kakapo-demo.gif" width="1000" height="625" alt="Kakapo terminal demo">
     </section>
+    <section class="features" aria-label="Features">
+      <article><h2>Choose your model</h2><p>Connect Ollama, LM Studio, Groq, OpenRouter, or another OpenAI-compatible endpoint.</p></article>
+      <article><h2>Work in your terminal</h2><p>Save chats, read project files, write output to <code>out/</code>, and run commands with approval where required.</p></article>
+      <article><h2>Analyze your channel</h2><p>Compare Shorts, videos and streams. Explore audience, traffic and retention, and export CSV reports and PNG charts.</p></article>
+    </section>
     <section class="install" id="install" aria-labelledby="install-title">
       <div class="section-heading">
         <h2 id="install-title">Install on Linux or macOS</h2>
@@ -56,6 +62,7 @@ bash install.sh</code></pre>
       </div>
       <p>Use <code>bash install.sh --lite</code> for CSV reports without chart libraries, or <code>bash install.sh --full</code> for PNG charts. Run the installer with the other flag to switch later.</p>
       <p>After setup, run <code>~/.local/bin/kakapo</code> and follow the provider setup prompts if they appear. If <code>~/.local/bin</code> is on your <code>PATH</code>, you can run <code>kakapo</code>.</p>
+      <p>Python 3.14+ is required. The installer launches Kakapo after setup by default. Add <code>--no-run</code> to launch it later.</p>
       <a href="https://github.com/kakapo-agent/Kakapo#install-and-run">System requirements and setup options</a>
     </section>
     <section class="install" id="termux" aria-labelledby="termux-title">
@@ -74,28 +81,25 @@ bash install.sh --lite</code></pre>
       <p>Add <code>~/.local/bin</code> to PATH. In fish, use <code>fish_add_path ~/.local/bin</code>. In Bash, add <code>export PATH=&quot;$HOME/.local/bin:$PATH&quot;</code> to <code>~/.bashrc</code> and open a new session. Then run <code>kakapo</code>.</p>
       <p><strong>Lite</strong> is the default on Termux. It provides terminal tables and CSV without pandas, matplotlib, NumPy, or PNG generation. <strong>Full</strong> adds pandas and PNG charts if the device can install the dependencies. Switch with <code>bash install.sh --lite</code> or <code>bash install.sh --full</code>.</p>
       <p>On first launch, choose a provider and model. Groq (4) and OpenRouter (5) require an API key. If Ollama or LM Studio runs on another computer, choose an OpenAI-compatible server (6) and enter its HTTPS address, such as <code>https://models.example.org/v1</code>. Kakapo accepts plain HTTP for localhost only.</p>
+      <details><summary>Keyboard and SSH access</summary>
       <p><strong>Keyboard: Russian input:</strong></p>
       <ul>
-        <li>If Gboard or the original Hacker’s Keyboard shows Russian but types Latin letters, try another keyboard. <a href="https://f-droid.org/packages/lu.knaff.alain.son_of_hacker/">Son of Hacker’s Keyboard</a> supports Russian.</li>
         <li>In <a href="https://github.com/Julow/Unexpected-Keyboard">Unexpected Keyboard</a>, add the Russian layout in settings. If switching layouts by swiping on the spacebar is enabled, swipe down on it. For one-off input, copy text in another app and long-press the Termux screen to paste.</li>
       </ul>
       <p>You can type from a laptop over SSH. In Termux, run <code>passwd</code>, <code>whoami</code>, and <code>sshd -o ListenAddress=127.0.0.1</code>. With the phone connected by USB and debugging authorized, run <code>adb forward tcp:8022 tcp:8022</code> on the laptop, then <code>ssh -p 8022 USER@localhost</code> using the name printed by <code>whoami</code>. Use your terminal&#x27;s paste shortcut, usually Ctrl+Shift+V.</p>
+      </details>
       <p><strong>YouTube on the phone:</strong></p>
       <p>Copy your Desktop OAuth JSON from your computer, for example with scp over a trusted SSH connection, to <code>~/Kakapo/out/client_secret.json</code>. Run <code>chmod 600 ~/Kakapo/out/client_secret.json</code>. Keep the file out of Git and screenshots. Run <code>/report</code> and open the printed link in a browser <strong>on the same phone</strong> so Google can return to localhost. Kakapo creates <code>out/token.json</code> automatically. Lite reports stay in the terminal and CSV.</p>
     </section>
-    <section class="features" aria-label="Features">
-      <article><h2>Choose your model</h2><p>Connect Ollama, LM Studio, Groq, OpenRouter, or another OpenAI-compatible endpoint.</p></article>
-      <article><h2>Work in your terminal</h2><p>Save chats, read project files, write output to <code>out/</code>, and run commands with approval where required.</p></article>
-      <article><h2>Analyze your channel</h2><p>Compare Shorts, videos and streams. Explore audience, traffic and retention, and export CSV reports and PNG charts.</p></article>
-    </section>
-    <section class="report" aria-labelledby="report-title">
+    <section id="report" class="report" aria-labelledby="report-title">
       <div>
         <h2 id="report-title">YouTube Analytics from the command line</h2>
-        <p>Set up Google OAuth and run <code>/report 28 compare</code> to compare channel totals, formats and traffic sources with the previous period. From v2.5.9, <code>/youtube-setup</code> shows which OAuth files are present and links to the guide.</p>
+        <p>Set up Google OAuth and run <code>/report 28 compare</code> to compare channel totals, formats and traffic sources with the previous period. <code>/youtube-setup</code> checks local OAuth files and imports a single matching Desktop JSON from Downloads when the client file is missing. Multiple candidates are listed for manual selection. Start the first sign-in manually with <code>/report</code>.</p>
         <div class="command">
           <button type="button" class="copy" data-copy="report-command" aria-label="Copy YouTube Analytics command">Copy</button>
           <pre><code id="report-command">uv run --locked python yt_analytics.py 28</code></pre>
         </div>
+        <p>YouTube can withhold data. Missing rows do not imply zero values, and audience totals may differ from channel totals. PNG charts require Full; Lite provides tables and CSV.</p>
         <a href="youtube-setup-en.html">YouTube setup guide</a>
       </div>
       <div class="report-images">
@@ -103,9 +107,12 @@ bash install.sh --lite</code></pre>
         <a href="youtube-analytics.png" aria-label="Open full-size image — YouTube charts in the terminal"><img class="screen" src="youtube-analytics.png" width="924" height="1147" loading="lazy" alt="YouTube charts in the terminal"></a>
       </div>
     </section>
-    <div class="visually-hidden" id="copy-status" role="status"></div>
+    <section class="install sharing" id="sharing" aria-labelledby="sharing-title">
+      <h2 id="sharing-title">Share a report</h2>
       <p><strong>Hide video titles.</strong> Start <code>KAKAPO_ANONYMIZE=1 kakapo</code> or run <code>uv run python yt_analytics.py 28 --anonymize</code>. Text, charts and reports returned to the AI use labels such as «Видео 1». IDs, links and existing messages remain visible. The channel name becomes «Канал» and its description is hidden. Numbering applies within each report.</p>
       <p>File paths appear as <code>out/…</code> within the project and <code>~/…</code> within your home directory.</p>
+    </section>
+    <div class="visually-hidden" id="copy-status" role="status"></div>
   </main>
   <footer class="wrap bottom">
     <a href="https://github.com/kakapo-agent/Kakapo">Kakapo on GitHub</a>

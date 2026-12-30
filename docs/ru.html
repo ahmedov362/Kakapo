@@ -14,7 +14,7 @@
   <meta property="og:image" content="https://kakapo-agent.github.io/Kakapo/kakapo-banner.jpg">
   <meta property="og:type" content="website">
   <link rel="icon" href="kakapo_logo.jpg">
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=5">
   <script src="copy.js?v=3" defer></script>
 </head>
 <body>
@@ -22,6 +22,7 @@
     <a class="brand" href="ru.html"><img src="kakapo_logo.jpg" width="36" height="36" alt="">Kakapo</a>
     <nav aria-label="Основная навигация">
       <a href="#install">Установка</a>
+      <a href="#report">YouTube</a>
       <a href="#termux">Termux</a>
       <a href="https://github.com/kakapo-agent/Kakapo">GitHub</a>
       <a class="language-link" href="./" hreflang="en" lang="en">English</a>
@@ -39,6 +40,11 @@
       </div>
       <img class="screen hero-screen" src="kakapo-demo.gif" width="1000" height="625" alt="Демонстрация Kakapo в терминале">
     </section>
+    <section class="features" aria-label="Возможности">
+      <article><h2>Выбери модель</h2><p>Подключай Ollama, LM Studio, Groq, OpenRouter или другой OpenAI-совместимый сервер.</p></article>
+      <article><h2>Работай в терминале</h2><p>Сохраняй чаты, читай файлы проекта, сохраняй результаты в <code>out/</code> и подтверждай запуск команд, когда это требуется.</p></article>
+      <article><h2>Анализируй канал</h2><p>Смотри топ роликов, форматы, источники трафика и удержание. Сохраняй таблицы CSV и графики PNG.</p></article>
+    </section>
     <section class="install" id="install" aria-labelledby="install-title">
       <div class="section-heading">
         <h2 id="install-title">Установка в Linux и macOS</h2>
@@ -55,6 +61,7 @@ bash install.sh</code></pre>
       </div>
       <p>Для CSV без библиотек графиков используй <code>bash install.sh --lite</code>, а для графиков PNG — <code>bash install.sh --full</code>. Чтобы сменить режим, повтори установку с нужным флагом.</p>
       <p>После установки запусти <code>~/.local/bin/kakapo</code> и настрой провайдера, если откроется меню. Если <code>~/.local/bin</code> есть в <code>PATH</code>, достаточно команды <code>kakapo</code>.</p>
+      <p>Требуется Python 3.14+. Установщик по умолчанию запускает Kakapo после настройки. Добавь <code>--no-run</code>, чтобы запустить позже.</p>
       <a href="https://github.com/kakapo-agent/Kakapo/blob/main/README.ru.md#установка-и-запуск">Системные требования и варианты запуска</a>
     </section>
     <section class="install" id="termux" aria-labelledby="termux-title">
@@ -73,28 +80,25 @@ bash install.sh --lite</code></pre>
       <p>Добавь <code>~/.local/bin</code> в PATH. В fish выполни <code>fish_add_path ~/.local/bin</code>, а в Bash добавь <code>export PATH=&quot;$HOME/.local/bin:$PATH&quot;</code> в <code>~/.bashrc</code> и открой новую сессию. Затем запусти <code>kakapo</code>.</p>
       <p><strong>Lite</strong> по умолчанию в Termux. Он сохраняет CSV и выводит таблицы в терминал без pandas, matplotlib, NumPy и генерации PNG. <strong>Full</strong> добавляет pandas и графики PNG, если зависимости доступны для устройства. Переключение: <code>bash install.sh --lite</code> или <code>bash install.sh --full</code>.</p>
       <p>При первом запуске выбери провайдера и модель. Для Groq (4) или OpenRouter (5) нужен API-ключ. Если Ollama или LM Studio запущены на другом компьютере, выбери OpenAI-совместимый сервер (6) и введи его HTTPS-адрес, например <code>https://models.example.org/v1</code>. Обычный HTTP Kakapo принимает только для localhost.</p>
+      <details><summary>Клавиатура и доступ по SSH</summary>
       <p><strong>Клавиатура: русский ввод:</strong></p>
       <ul>
-        <li>Если Gboard или оригинальная Hacker’s Keyboard показывают русскую раскладку, а печатают латиницу, попробуй другую клавиатуру. <a href="https://f-droid.org/packages/lu.knaff.alain.son_of_hacker/">Son of Hacker’s Keyboard</a> поддерживает русский.</li>
         <li>В <a href="https://github.com/Julow/Unexpected-Keyboard">Unexpected Keyboard</a> добавь русскую раскладку в настройках. Если включено переключение раскладок свайпом по пробелу, проведи по нему вниз. Для разовой вставки скопируй текст в другом приложении и выбери «Вставить» долгим нажатием в Termux.</li>
       </ul>
       <p>Через SSH можно печатать с ноутбука. В Termux выполни <code>passwd</code>, <code>whoami</code> и <code>sshd -o ListenAddress=127.0.0.1</code>. На ноутбуке с подключённым по USB телефоном и разрешённой отладкой запусти <code>adb forward tcp:8022 tcp:8022</code>, затем <code>ssh -p 8022 ИМЯ@localhost</code>, где <code>ИМЯ</code> — результат <code>whoami</code>. Вставляй текст сочетанием своего терминала, обычно Ctrl+Shift+V.</p>
+      </details>
       <p><strong>YouTube на телефоне:</strong></p>
       <p>Скопируй свой Desktop OAuth JSON с компьютера, например через scp по проверенному SSH-соединению, в <code>~/Kakapo/out/client_secret.json</code>. Выполни <code>chmod 600 ~/Kakapo/out/client_secret.json</code>. Не публикуй файл и не показывай его содержимое на скриншотах. Запусти <code>/report</code> и открой выданную ссылку в браузере <strong>на том же телефоне</strong>, чтобы Google вернул подтверждение на localhost. Kakapo сам создаст <code>out/token.json</code>. В Lite сохраняются таблицы и CSV.</p>
     </section>
-    <section class="features" aria-label="Возможности">
-      <article><h2>Выбери модель</h2><p>Подключай Ollama, LM Studio, Groq, OpenRouter или другой OpenAI-совместимый сервер.</p></article>
-      <article><h2>Работай в терминале</h2><p>Сохраняй чаты, читай файлы проекта, сохраняй результаты в <code>out/</code> и подтверждай запуск команд, когда это требуется.</p></article>
-      <article><h2>Анализируй канал</h2><p>Смотри топ роликов, форматы, источники трафика и удержание. Сохраняй таблицы CSV и графики PNG.</p></article>
-    </section>
-    <section class="report" aria-labelledby="report-title">
+    <section id="report" class="report" aria-labelledby="report-title">
       <div>
         <h2 id="report-title">YouTube Analytics из терминала</h2>
-        <p>После настройки Google OAuth введи <code>/report 28 compare</code>, чтобы сравнить итоги канала, форматы и источники трафика с предыдущим периодом. Начиная с v2.5.9, <code>/youtube-setup</code> показывает, какие OAuth-файлы найдены, и даёт ссылку на инструкцию.</p>
+        <p>После настройки Google OAuth введи <code>/report 28 compare</code>, чтобы сравнить итоги канала, форматы и источники трафика с предыдущим периодом. <code>/youtube-setup</code> проверяет локальные OAuth-файлы и импортирует единственный подходящий Desktop JSON из загрузок, если файл клиента отсутствует. При нескольких кандидатах показывает их пути. Первый вход запускается вручную через <code>/report</code>.</p>
         <div class="command">
           <button type="button" class="copy" data-copy="report-command" aria-label="Скопировать команду отчёта YouTube Analytics">Копировать</button>
           <pre><code id="report-command">uv run --locked python yt_analytics.py 28</code></pre>
         </div>
+        <p>YouTube может скрывать часть данных. Отсутствующие строки не означают нулевые значения, а суммы по аудитории могут отличаться от итогов канала. PNG доступны в Full, в Lite сохраняются таблицы и CSV.</p>
         <a href="youtube-setup.html">Пошаговое подключение YouTube</a>
       </div>
       <div class="report-images">
@@ -102,9 +106,12 @@ bash install.sh --lite</code></pre>
         <a href="youtube-analytics.png" aria-label="Открыть в полном размере — Графики YouTube в терминале"><img class="screen" src="youtube-analytics.png" width="924" height="1147" loading="lazy" alt="Графики YouTube в терминале"></a>
       </div>
     </section>
-    <div class="visually-hidden" id="copy-status" role="status"></div>
+    <section class="install sharing" id="sharing" aria-labelledby="sharing-title">
+      <h2 id="sharing-title">Поделиться отчётом</h2>
       <p><strong>Скрыть названия видео.</strong> Запусти <code>KAKAPO_ANONYMIZE=1 kakapo</code> или собери отчёт командой <code>uv run python yt_analytics.py 28 --anonymize</code>. В тексте, графиках и отчёте для ИИ используются метки «Видео 1», «Видео 2». ID и ссылки и старые сообщения сохраняются. Название канала заменяется на «Канал», описание скрывается. Нумерация действует в пределах отчёта.</p>
       <p>Пути к файлам отображаются как <code>out/…</code> внутри проекта и <code>~/…</code> в домашнем каталоге.</p>
+    </section>
+    <div class="visually-hidden" id="copy-status" role="status"></div>
   </main>
   <footer class="wrap bottom">
     <a href="https://github.com/kakapo-agent/Kakapo">Kakapo на GitHub</a>
