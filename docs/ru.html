@@ -61,7 +61,7 @@ bash install.sh</code></pre>
       </div>
       <p>Для CSV без библиотек графиков используй <code>bash install.sh --lite</code>, а для графиков PNG — <code>bash install.sh --full</code>. Чтобы сменить режим, повтори установку с нужным флагом.</p>
       <p>После установки запусти <code>~/.local/bin/kakapo</code> и настрой провайдера, если откроется меню. Если <code>~/.local/bin</code> есть в <code>PATH</code>, достаточно команды <code>kakapo</code>.</p>
-      <p>Требуется Python 3.13+. Установщик по умолчанию запускает Kakapo после настройки. Добавь <code>--no-run</code>, чтобы запустить позже.</p>
+      <p>Требуется Python 3.11+. Установщик по умолчанию запускает Kakapo после настройки. Добавь <code>--no-run</code>, чтобы запустить позже.</p>
       <a href="https://github.com/kakapo-agent/Kakapo/blob/main/README.ru.md#установка-и-запуск">Системные требования и варианты запуска</a>
     </section>
     <section class="install" id="termux" aria-labelledby="termux-title">
@@ -69,7 +69,7 @@ bash install.sh</code></pre>
         <h2 id="termux-title">Android / Termux (экспериментально)</h2>
         <a class="language-link" href="./#termux" hreflang="en" lang="en">Termux in English</a>
       </div>
-      <p>Для Termux используется тот же код Kakapo, что и на компьютере. Отдельная сборка Android не нужна. Для установки нужны доступные в репозитории Termux Python 3.13+ и uv.</p>
+      <p>Для Termux используется тот же код Kakapo, что и на компьютере. Отдельная сборка Android не нужна. Для установки нужны доступные в репозитории Termux Python 3.11+ и uv.</p>
       <div class="command">
         <button type="button" class="copy" data-copy="termux-command" aria-label="Скопировать команды Termux">Копировать</button>
         <pre><code id="termux-command">pkg install python git uv openssh

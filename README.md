@@ -5,7 +5,7 @@
 ![Kakapo banner](docs/kakapo-banner.jpg)
 
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
-[![Python 3.13+](https://img.shields.io/badge/Python-3.13%2B-blue.svg)](https://www.python.org/)
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](https://www.python.org/)
 ![OS: Linux | macOS (experimental)](https://img.shields.io/badge/OS-Linux%20%7C%20macOS%20%28experimental%29-lightgrey.svg)
 
 Kakapo is an open-source terminal AI agent for Linux and macOS (experimental). Chat with local models through Ollama or LM Studio, or connect Groq, OpenRouter, or another OpenAI-compatible endpoint. Use Kakapo to read project files, run approved commands, and generate YouTube Analytics reports from the command line.
@@ -67,7 +67,7 @@ When video search returns several matches, reply with a number to resume the ori
 
 - Linux or macOS (experimental), with an internet connection for setup and model/API access.
 - **Windows: WSL2 only. Install and run Kakapo inside Ubuntu in WSL2.**
-- Python 3.13 or newer for Kakapo. The installer uses `/usr/bin/python3` (3.9+) and `uv` to sync the locked project environment.
+- Python 3.11 or newer for Kakapo. The installer uses `/usr/bin/python3` (3.9+) and `uv` to sync the locked project environment.
 - ImageMagick for image handling; install it separately with your package manager.
 - Ollama users must start their server and download the desired model separately.
 - A terminal that supports inline images to display images in the terminal.
@@ -107,11 +107,11 @@ If `~/.local/bin` is in your `PATH`, you can run `kakapo` directly.
 
 With ImageMagick and `uv` available, run `uv sync --locked` followed by `uv run --locked python main.py` from the project directory. On a fresh configuration, Kakapo opens the provider setup menu. For Ollama without systemd, start `ollama serve` and run `ollama pull qwen3:8b` separately before launching Kakapo.
 
-To select Python 3.13 explicitly, run `uv run --locked --python 3.13 python main.py`.
+To select Python 3.11 explicitly, run `uv run --locked --python 3.11 python main.py`.
 
 ### Android / Termux (experimental)
 
-Termux uses the same Kakapo code as desktop. No separate Android build is needed. Setup requires Python 3.13+ and uv from a Termux repository that provides them.
+Termux uses the same Kakapo code as desktop. No separate Android build is needed. Setup requires Python 3.11+ and uv from a Termux repository that provides them.
 
 ```bash
 pkg install python git uv openssh

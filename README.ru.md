@@ -5,7 +5,7 @@
 ![Баннер Kakapo](docs/kakapo-banner.jpg)
 
 [![Лицензия: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
-[![Python 3.13+](https://img.shields.io/badge/Python-3.13%2B-blue.svg)](https://www.python.org/)
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](https://www.python.org/)
 ![ОС: Linux | macOS (experimental)](https://img.shields.io/badge/OS-Linux%20%7C%20macOS%20%28experimental%29-lightgrey.svg)
 
 Консольный ИИ-агент на Python: работа с файлами проекта, запуск разрешённых инструментов и команд, аналитика YouTube, вывод графиков и изображений в поддерживаемом терминале. Поддерживаются Ollama, LM Studio, Groq, OpenRouter и другие OpenAI-совместимые серверы.
@@ -67,7 +67,7 @@
 
 - Linux или macOS (экспериментально). Для установки, загрузки модели и доступа к API нужен интернет.
 - **Windows: только через WSL2. Устанавливай и запускай Kakapo внутри Ubuntu в WSL2.**
-- Python 3.13 или новее для Kakapo. Установщик использует `/usr/bin/python3` (3.9+) и `uv` для установки зависимостей из lock-файла.
+- Python 3.11 или новее для Kakapo. Установщик использует `/usr/bin/python3` (3.9+) и `uv` для установки зависимостей из lock-файла.
 - ImageMagick для работы с изображениями; установи отдельно через пакетный менеджер.
 - Для Ollama отдельно запускаются сервер и загрузка выбранной модели.
 - Для изображений в терминале нужен терминал с поддержкой inline-изображений.
@@ -107,11 +107,11 @@ bash install.sh
 
 Если ImageMagick и `uv` уже доступны, выполни `uv sync --locked`, затем `uv run --locked python main.py` из папки проекта. При первом запуске без сохранённой конфигурации появится меню провайдеров. Для Ollama без systemd отдельно запусти `ollama serve` и загрузи модель командой `ollama pull qwen3:8b`.
 
-Чтобы явно выбрать Python 3.13, выполни `uv run --locked --python 3.13 python main.py`.
+Чтобы явно выбрать Python 3.11, выполни `uv run --locked --python 3.11 python main.py`.
 
 ### Android / Termux (экспериментально)
 
-Для Termux используется тот же код Kakapo, что и на компьютере. Отдельная сборка Android не нужна. Для установки нужны доступные в репозитории Termux Python 3.13+ и uv.
+Для Termux используется тот же код Kakapo, что и на компьютере. Отдельная сборка Android не нужна. Для установки нужны доступные в репозитории Termux Python 3.11+ и uv.
 
 ```bash
 pkg install python git uv openssh
