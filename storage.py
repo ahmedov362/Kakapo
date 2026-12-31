@@ -34,7 +34,7 @@ def termux_prefix() -> Path | None:
             if (
                 not stat.S_ISDIR(info.st_mode)
                 or info.st_uid != os.getuid()
-                or info.st_mode & 0o022
+                or info.st_mode & 0o002
             ):
                 return None
     except OSError:
