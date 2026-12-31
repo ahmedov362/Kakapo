@@ -153,7 +153,7 @@ def configure_provider():
     except ValueError as exc:
         print(f"Ошибка настройки: {exc}")
         return False
-    except EOFError, KeyboardInterrupt:
+    except (EOFError, KeyboardInterrupt):
         print("Настройка отменена.")
         return False
     values = {"KAKAPO_BACKEND": backend, "KAKAPO_MODEL": model}
@@ -241,7 +241,7 @@ def main():
             os.environ.setdefault(key, value)
     except FileNotFoundError:
         pass
-    except OSError, ValueError:
+    except (OSError, ValueError):
         raise SystemExit(
             "Небезопасный или повреждённый файл настроек. Проверь владельца, права 0700/0600 и отсутствие симлинков."
         ) from None
@@ -331,7 +331,7 @@ def main():
                 ):
                     raise ValueError("формат истории")
                 msgs.extend(saved[-(transcript.maxlen - 1) :])
-            except ValueError, RecursionError:
+            except (ValueError, RecursionError):
                 backup = f.with_suffix(f".{uuid4().hex}.broken")
                 storage.rename_file(f, backup, root=tools.BASE_DIR)
                 print(f"Повреждённая история сохранена в {backup}. Открыт пустой чат.")
@@ -477,7 +477,7 @@ def main():
                         f"Введите API-ключ ({backend}): ",
                         is_password=True,
                     ).strip()
-                except EOFError, KeyboardInterrupt:
+                except (EOFError, KeyboardInterrupt):
                     print("\nНастройка отменена.")
                     raise SystemExit(0)
 
@@ -1068,7 +1068,7 @@ def main():
                             if isinstance(args, str):
                                 try:
                                     args = json.loads(args)
-                                except ValueError, RecursionError:
+                                except (ValueError, RecursionError):
                                     args = None
 
                             show_tool_call(name, args, round_num + 1)
@@ -1176,7 +1176,7 @@ def main():
                         )
                     else:
                         print(f"Ошибка ({backend}, {brain.MODEL}): {e}")
-                except EOFError, KeyboardInterrupt:
+                except (EOFError, KeyboardInterrupt):
                     print("\nВыход.")
                     break
                 except Exception as e:  # noqa: BLE001 — граница одного запроса пользователя

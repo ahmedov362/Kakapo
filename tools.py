@@ -425,7 +425,7 @@ def checked_read_path(path: str | Path) -> Path:
                 .strip()
                 .lower()
             )
-        except EOFError, KeyboardInterrupt:
+        except (EOFError, KeyboardInterrupt):
             raise PermissionError("Отказано в доступе") from None
         if answer != "y":
             raise PermissionError("Отказано в доступе")
@@ -505,7 +505,7 @@ def search_project(pattern: str) -> str:
                 continue
             try:
                 content, _, _ = read_model_text(path)
-            except OSError, UnicodeError, ValueError:
+            except (OSError, UnicodeError, ValueError):
                 continue
             if "\x00" in content:
                 continue
@@ -662,7 +662,7 @@ def yt_analytics(
             return f"YouTube Analytics не смог собрать отчёт (код {result.returncode})."
         try:
             output = decode_result(result.stdout)
-        except ValueError, TypeError, KeyError, RecursionError:
+        except (ValueError, TypeError, KeyError, RecursionError):
             return "YouTube Analytics вернул некорректный структурированный ответ."
         notes = []
         if show_chart and sys.stdout.isatty():

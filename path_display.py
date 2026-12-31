@@ -9,7 +9,7 @@ def display_path(path: str | Path, *, project_root: Path | None = None) -> str:
         if not value.is_absolute():
             return value.as_posix()
         resolved = value.resolve()
-    except OSError, RuntimeError, ValueError:
+    except (OSError, RuntimeError, ValueError):
         return str(path)
 
     if project_root is not None:

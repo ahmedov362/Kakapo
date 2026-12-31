@@ -86,7 +86,7 @@ def main() -> int:
             if current_soft != resource.RLIM_INFINITY:
                 soft = min(soft, current_soft)
             resource.setrlimit(kind, (min(soft, hard), hard))
-        except OSError, ValueError:
+        except (OSError, ValueError):
             # Some kernels reject individual limits. The caller still
             # enforces a timeout and decoding retains its own size limits.
             pass

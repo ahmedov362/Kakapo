@@ -93,7 +93,7 @@ def doctor(brain):
                 )
             else:
                 lines.append("OK · авторизация и запрос YouTube Analytics работают.")
-        except ValueError, OSError:
+        except (ValueError, OSError):
             lines.append(
                 "YouTube · файл токена повреждён или недоступен. Проверь /report."
             )

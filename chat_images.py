@@ -48,7 +48,7 @@ def load_images(chat_file, *, root):
             if len(png) <= MAX_OUTPUT:
                 images.append((label, png, width, anchor))
         return images
-    except OSError, ValueError, TypeError, RecursionError:
+    except (OSError, ValueError, TypeError, RecursionError):
         return []
 
 

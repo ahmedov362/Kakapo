@@ -270,7 +270,7 @@ def run_report(metadata, argv):
             )
         try:
             client_data = canonical_google_client_config(json.loads(raw_client))
-        except ValueError, RecursionError:
+        except (ValueError, RecursionError):
             parser.exit(
                 2,
                 f"Некорректный out/client_secret.json: нужен JSON OAuth-клиента Desktop. Инструкция: {YOUTUBE_SETUP_URL}\n",
@@ -282,7 +282,7 @@ def run_report(metadata, argv):
                 print(f"{OAUTH_BROWSER_NOTICE}{url}", file=sys.stderr, flush=True)
                 try:
                     opened = webbrowser.open(url, new=1, autoraise=True)
-                except webbrowser.Error, OSError:
+                except (webbrowser.Error, OSError):
                     opened = False
                 if not opened:
                     print(

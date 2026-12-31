@@ -34,7 +34,7 @@ class VideoContext:
                 and isinstance(v.get("id"), str)
                 and VIDEO_ID.fullmatch(v["id"])
             ][:2]
-        except OSError, ValueError, TypeError, AttributeError:
+        except (OSError, ValueError, TypeError, AttributeError):
             pass
 
     def choose(self, answer):

@@ -301,7 +301,7 @@ def dock_chat_prompt(session, transcript: deque):
                     timeout=1,
                 )
                 copied = True
-            except OSError, subprocess.SubprocessError:
+            except (OSError, subprocess.SubprocessError):
                 pass
         if not copied:
             encoded = b64encode(text.encode()).decode("ascii")
@@ -396,7 +396,7 @@ def confirm_command(command: str, directory: Path, note: str = "") -> bool:
             key_bindings=_menu_keys,
             bottom_toolbar=" ↑/↓ Выбор · Enter Подтвердить · Esc Отмена ",
         ).prompt()
-    except EOFError, KeyboardInterrupt:
+    except (EOFError, KeyboardInterrupt):
         return False
 
 
@@ -462,7 +462,7 @@ def select_chat(current: Path) -> Path | None:
             ).prompt()
             or None
         )
-    except EOFError, KeyboardInterrupt:
+    except (EOFError, KeyboardInterrupt):
         return None
 
 

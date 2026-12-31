@@ -24,7 +24,7 @@ def download_directories() -> tuple[Path, ...]:
         entries = (
             (config_home / "user-dirs.dirs").read_text(encoding="utf-8").splitlines()
         )
-    except OSError, UnicodeError:
+    except (OSError, UnicodeError):
         entries = []
     for entry in entries:
         key, _, value = entry.partition("=")
@@ -74,7 +74,7 @@ def import_downloaded_client(
                 if len(data) > MAX_CLIENT_JSON_BYTES:
                     continue
                 canonical_google_client_config(json.loads(data))
-            except OSError, ValueError, RecursionError:
+            except (OSError, ValueError, RecursionError):
                 continue
             names.append(str(folder / name))
             client = data if len(names) == 1 else None
